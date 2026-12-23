@@ -21,7 +21,7 @@ Drafts and demo settings stay available while switching tabs during the current 
 Requires Node.js 22. No API key or backend setup is needed.
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
