@@ -1,0 +1,478 @@
+import { useState, useEffect } from "react";
+import { 
+  defaultPatientInfo, 
+  mockObservationHistory, 
+  defaultSavedReports 
+} from "./mockData";
+import { PatientInfo, DailySummary, SavedReport } from "./types";
+import { TabHome } from "./components/TabHome";
+import { TabCondition } from "./components/TabCondition";
+import { TabReports } from "./components/TabReports";
+import { TabProfile } from "./components/TabProfile";
+import { 
+  Heart, 
+  Home, 
+  TrendingUp, 
+  FileText, 
+  User, 
+  Settings2, 
+  Smartphone, 
+  Activity,
+  Award,
+  BatteryCharging,
+  Wifi,
+  Signal,
+  UserCheck,
+  Edit2
+} from "lucide-react";
+
+export default function App() {
+  // Mobile app central state keepers
+  const [activeTab, setActiveTab] = useState<number>(0);
+  const [patientInfo, setPatientInfo] = useState<PatientInfo>(defaultPatientInfo);
+  const [gaitScore, setGaitScore] = useState<number>(58); // default red warning score (需注意)
+  const [dailySummary, setDailySummary] = useState<DailySummary>({
+    steps: 3420,
+    activeMinutes: 28,
+    abnormalCount: 3
+  });
+  
+  const [currentStage, setCurrentStage] = useState<number>(4); // Stage 4: 中度認知衰退
+  const [stageSpeed, setStageSpeed] = useState<"穩定" | "逐漸變化" | "加速變化">("逐漸變化");
+  const [showSimulatedAlert, setShowSimulatedAlert] = useState<boolean>(true);
+  
+  // Local persistence simulating real DB
+  const [savedReports, setSavedReports] = useState<SavedReport[]>([]);
+  const [historyData, setHistoryData] = useState<any[]>(mockObservationHistory);
+  
+  // Settings profile manager state
+  const [isEditingProfile, setIsEditingProfile] = useState<boolean>(false);
+  const [tempProfile, setTempProfile] = useState<PatientInfo>({ ...defaultPatientInfo });
+  const [isFullscreenMode, setIsFullscreenMode] = useState<boolean>(false);
+
+  // Load from local storage if available for instant feel, otherwise use defaults
+  useEffect(() => {
+    const loadedReports = localStorage.getItem("wn_saved_reports");
+    if (loadedReports) {
+      try {
+        setSavedReports(JSON.parse(loadedReports));
+      } catch (e) {
+        setSavedReports(defaultSavedReports);
+      }
+    } else {
+      setSavedReports(defaultSavedReports);
+      localStorage.setItem("wn_saved_reports", JSON.stringify(defaultSavedReports));
+    }
+
+    const loadedScore = localStorage.getItem("wn_current_score");
+    if (loadedScore) {
+      setGaitScore(Number(loadedScore));
+    }
+  }, []);
+
+  // Save report helper
+  const handleAddReport = (newReport: SavedReport) => {
+    const updated = [newReport, ...savedReports];
+    setSavedReports(updated);
+    localStorage.setItem("wn_saved_reports", JSON.stringify(updated));
+  };
+
+  // Delete report helper
+  const handleDeleteReport = (id: string) => {
+    const updated = savedReports.filter(r => r.id !== id);
+    setSavedReports(updated);
+    localStorage.setItem("wn_saved_reports", JSON.stringify(updated));
+  };
+
+  // Simulates a gait shift when stage changes
+  const handleUpdateStage = (stage: number, speed: "穩定" | "逐漸變化" | "加速變化") => {
+    setCurrentStage(stage);
+    setStageSpeed(speed);
+    
+    // Changing dementia stage dynamically alters step score risk index to keep simulation high-fidelity!
+    let targetScore = 84;
+    let steps = 4850;
+    let abnormals = 0;
+
+    if (stage === 1) { targetScore = 92; steps = 6200; abnormals = 0; }
+    else if (stage === 2) { targetScore = 56; steps = 5100; abnormals = 0; }
+    else if (stage === 3) { targetScore = 78; steps = 4600; abnormals = 1; }
+    else if (stage === 4) { targetScore = 58; steps = 3420; abnormals = 3; } // matching default
+    else if (stage === 5) { targetScore = 46; steps = 2100; abnormals = 6; }
+    else if (stage === 6) { targetScore = 32; steps = 950; abnormals = 12; }
+    else { targetScore = 15; steps = 180; abnormals = 20; }
+
+    setGaitScore(targetScore);
+    setDailySummary(prev => ({
+      ...prev,
+      steps,
+      abnormalCount: abnormals
+    }));
+    
+    if (targetScore < 60) {
+      setShowSimulatedAlert(true);
+    } else {
+      setShowSimulatedAlert(false);
+    }
+
+    localStorage.setItem("wn_current_score", String(targetScore));
+
+    // Append / adjust last history item for charts to reflect current state
+    const updatedHistory = [...historyData];
+    const lastItem = { ...updatedHistory[updatedHistory.length - 1] };
+    lastItem.gaitScore = targetScore;
+    lastItem.notes = `切換為臨床阿茲海默症第 ${stage} 階段觀察紀錄`;
+    updatedHistory[updatedHistory.length - 1] = lastItem;
+    setHistoryData(updatedHistory);
+  };
+
+  // Profile saver helper
+  const handleSaveProfile = () => {
+    setPatientInfo(tempProfile);
+    setIsEditingProfile(false);
+  };
+
+  // Function to simulate random gait alerts
+  const handleSimulateAlert = () => {
+    setGaitScore(48);
+    setDailySummary(prev => ({
+      ...prev,
+      abnormalCount: prev.abnormalCount + 1
+    }));
+    setShowSimulatedAlert(true);
+    setActiveTab(0); // Switch to Home
+    localStorage.setItem("wn_current_score", "48");
+  };
+
+  const handleDismissAlert = () => {
+    setShowSimulatedAlert(false);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#1F1E1C] text-stone-100 font-sans flex flex-col md:flex-row" id="applet-viewport">
+      
+      {/* LEFT STATIC DYNAMIC SIDEBAR CONTROL CENTER - Premium professional environment mockup */}
+      <aside className="w-full md:w-85 border-b md:border-b-0 md:border-r border-stone-800 p-5 shrink-0 flex flex-col justify-between bg-[#1A1917]" id="control-sidebar">
+        <div className="space-y-6">
+          {/* App Branding block wrapper */}
+          <div className="flex items-center space-x-3" id="brand-logo">
+            <div className="w-9 h-9 rounded-xl bg-[#EAF4F3] flex items-center justify-center text-[#2A8B80] shadow">
+              <Activity size={20} className="stroke-[2.5]" />
+            </div>
+            <div>
+              <div className="flex items-center space-x-1">
+                <h1 className="text-lg font-black tracking-wider text-white">穩步</h1>
+                <span className="text-[10px] bg-[#2A8B80] text-white font-bold px-1.5 py-0.5 rounded uppercase">PROTOTYPE</span>
+              </div>
+              <p className="text-[11px] text-stone-400 font-sans">阿茲海默症長者臨床步態與認知監測</p>
+            </div>
+          </div>
+
+          {/* Quick patient info dashboard widgets */}
+          <div className="bg-stone-900/50 rounded-2xl p-4 border border-stone-800" id="sidebar-patient-status">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[10px] font-bold text-[#2A8B80] tracking-wider">被觀測長輩資訊</span>
+              <button 
+                onClick={() => {
+                  setTempProfile({ ...patientInfo });
+                  setIsEditingProfile(!isEditingProfile);
+                }}
+                className="text-xs text-stone-400 hover:text-white flex items-center space-x-1 cursor-pointer font-sans font-bold"
+                id="btn-edit-patient-profile"
+              >
+                <Edit2 size={10} />
+                <span>{isEditingProfile ? "取消" : "編輯"}</span>
+              </button>
+            </div>
+
+            {isEditingProfile ? (
+              <div className="space-y-2 mt-2 animate-fade-in" id="edit-profile-form">
+                <div>
+                  <label className="text-[9px] text-stone-500 block">長輩名稱</label>
+                  <input 
+                    type="text" 
+                    value={tempProfile.name}
+                    onChange={(e) => setTempProfile({ ...tempProfile, name: e.target.value })}
+                    className="w-full bg-stone-800 border border-stone-700 rounded-lg p-1.5 text-xs focus:outline-none focus:border-[#2A8B80] text-white font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="text-[9px] text-stone-500 block">年齡 (歲)</label>
+                  <input 
+                    type="number" 
+                    value={tempProfile.age}
+                    onChange={(e) => setTempProfile({ ...tempProfile, age: Number(e.target.value) })}
+                    className="w-full bg-stone-800 border border-stone-700 rounded-lg p-1.5 text-xs focus:outline-none focus:border-[#2A8B80] text-white font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="text-[9px] text-stone-500 block">看診主治醫生</label>
+                  <input 
+                    type="text" 
+                    value={tempProfile.clinician}
+                    onChange={(e) => setTempProfile({ ...tempProfile, clinician: e.target.value })}
+                    className="w-full bg-stone-800 border border-stone-700 rounded-lg p-1.5 text-xs focus:outline-none focus:border-[#2A8B80] text-white font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="text-[9px] text-stone-500 block">診斷照護醫院</label>
+                  <input 
+                    type="text" 
+                    value={tempProfile.hospital}
+                    onChange={(e) => setTempProfile({ ...tempProfile, hospital: e.target.value })}
+                    className="w-full bg-stone-800 border border-stone-700 rounded-lg p-1.5 text-xs focus:outline-none focus:border-[#2A8B80] text-white font-bold"
+                  />
+                </div>
+                <button 
+                  onClick={handleSaveProfile}
+                  className="w-full bg-[#2A8B80] hover:bg-[#1E6B65] text-white text-xs font-bold py-2 px-2 rounded-lg tracking-wide transition cursor-pointer shadow-xs"
+                  id="btn-save-profile"
+                >
+                  儲存變更
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-1.5 text-xs text-stone-300 font-sans" id="profile-details-display">
+                <div className="flex justify-between">
+                  <span className="text-stone-500 font-bold">長輩名：</span>
+                  <span className="font-extrabold text-white">{patientInfo.name}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-stone-500 font-bold">年齡對照：</span>
+                  <span className="font-bold">{patientInfo.age} 歲 ({patientInfo.gender})</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-stone-500 font-bold">病理性診斷：</span>
+                  <span className="text-right text-[11px] font-bold truncate w-32" title={patientInfo.diagnosedYear}>{patientInfo.diagnosedYear}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-stone-500 font-bold">主治醫療：</span>
+                  <span className="truncate w-32 text-right font-bold" title={patientInfo.clinician}>{patientInfo.clinician}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-stone-500 font-bold">所屬醫院：</span>
+                  <span className="text-[11px] truncate w-32 text-right font-bold" title={patientInfo.hospital}>{patientInfo.hospital}</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Quick simulation alerts section */}
+          <div className="bg-stone-900/50 rounded-2xl p-4 border border-stone-800 space-y-2.5" id="simulation-tools-panel">
+            <span className="text-[10px] font-bold text-[#2A8B80] tracking-wider block">診斷演示調整鍵</span>
+            <div className="grid grid-cols-2 gap-2" id="sim-trigger-buttons">
+              <button 
+                onClick={handleSimulateAlert}
+                className="bg-red-950 hover:bg-red-900 border border-red-900 text-red-200 text-[10px] font-bold py-2 px-2 rounded-xl text-center transition cursor-pointer"
+                id="sidebar-btn-alert"
+              >
+                🚨 爆發異常警訊
+              </button>
+              <button 
+                onClick={() => handleUpdateStage(1, "穩定")}
+                className="bg-stone-800 hover:bg-stone-700 text-stone-200 text-[10px] font-bold py-2 px-2 rounded-xl text-center transition cursor-pointer border border-stone-700"
+                id="sidebar-btn-stage1"
+              >
+                🟢 回復健康狀態
+              </button>
+            </div>
+            
+            {/* Quick selector for stages */}
+            <div className="space-y-1 pt-1 border-t border-stone-800/80">
+              <label className="text-[9px] text-stone-500 block font-bold">快速切換阿茲海默症階段 (1~7)：</label>
+              <div className="grid grid-cols-7 gap-1">
+                {[1, 2, 3, 4, 5, 6, 7].map((num) => (
+                  <button
+                    key={num}
+                    onClick={() => handleUpdateStage(num, num <= 3 ? "穩定" : num <= 5 ? "逐漸變化" : "加速變化")}
+                    className={`text-[10px] py-1 rounded font-mono font-bold transition ${
+                      currentStage === num
+                        ? "bg-[#2A8B80] text-white"
+                        : "bg-stone-800 text-stone-400 hover:text-white"
+                    }`}
+                  >
+                    {num}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="text-[10px] text-stone-500 leading-normal" id="sim-explanatory-text">
+              本控制板能讓照護者隨時在不同大腦退化階段間做模擬演示，系統數據與跌倒風險分數將會聯動更新。
+            </div>
+          </div>
+        </div>
+
+        {/* Environmental features details */}
+        <div className="space-y-3 pt-5 border-t border-stone-800 text-xs text-stone-500" id="copyright-block">
+          <div className="flex items-center space-x-1.5" id="aesthetic-description">
+            <Award size={14} className="text-stone-400" />
+            <span className="font-sans font-bold">醫療級親善配色：暖心溫潤米灰</span>
+          </div>
+          <p className="leading-relaxed font-sans font-medium text-stone-500">
+            本應用遵循純淨、極簡與高對比的人文親善設計。米白底色配合柔和藍綠色為主色，配合大字體與大按鈕，專注為有照護重擔的失智症家庭提供溫柔可靠的支持。
+          </p>
+          <div className="flex justify-between mt-2 pt-2 border-t border-stone-800/60" id="version-strip">
+            <span>WalkWithU v1.5</span>
+            <button
+              onClick={() => setIsFullscreenMode(!isFullscreenMode)}
+              className="text-[11px] text-[#2A8B80] hover:text-[#1E6B65] font-bold underline cursor-pointer"
+            >
+              {isFullscreenMode ? "進入手機框" : "全螢幕寬屏模式"}
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* CENTRAL PHONE SIMULATOR FRAME OR EXTENDED CANVAS ZONE */}
+      <main className="flex-1 flex items-center justify-center p-3 md:p-6 bg-radial-gradient from-stone-900 to-stone-950 relative overflow-y-auto" id="simulator-canvas">
+        
+        {/* If fullscreen-mode was toggled, remove smartphone shell frame and expand app beautifully */}
+        <div 
+          className={`w-full transition-all duration-300 ease-out bg-[#FAF9F5] text-stone-800 rounded-3xl overflow-hidden shadow-2xl flex flex-col ${
+            isFullscreenMode 
+              ? "max-w-5xl h-[88vh] border border-stone-800" 
+              : "max-w-[410px] h-[780px] border-[12px] border-stone-800"
+          }`}
+          id="virtual-app-body"
+        >
+          {/* VIRTUAL SMARTPHONE SHELL HEADER - Status bar mockup for realistic visual feel (only showed in non-fullscreen) */}
+          {!isFullscreenMode && (
+            <div className="bg-[#FAF9F5] px-5 pt-2.5 pb-1.5 flex justify-between items-center text-[10px] text-stone-500 font-sans tracking-wide border-b border-stone-150 select-none" id="phone-top-bar">
+              <span className="font-bold font-mono">09:41 AM</span>
+              {/* Notch mock decoration */}
+              <div className="w-16 h-3.5 bg-stone-800 rounded-b-xl absolute top-0 left-1/2 transform -translate-x-1/2 z-10" id="notch-mock" />
+              <div className="flex items-center space-x-1" id="network-indicators">
+                <Wifi size={10} className="shrink-0" />
+                <Signal size={10} className="shrink-0" />
+                <BatteryCharging size={11} className="shrink-0" />
+              </div>
+            </div>
+          )}
+
+          {/* APP INNER HEADER - WalkWithYou app global branding */}
+          <header className="bg-white border-b border-stone-100 py-3.5 px-4 flex items-center justify-between shadow-3xs" id="app-internal-header">
+            <div>
+              <div className="flex items-center space-x-1">
+                <h2 className="text-base font-extrabold text-[#1E6B65] font-sans tracking-tight">WalkWithU</h2>
+                <div className="w-1.5 h-1.5 bg-[#2A8B80] rounded-full animate-pulse" />
+              </div>
+            </div>
+            
+          </header>
+
+          {/* ACTIVE TAB CONTAINER PANEL PANEL */}
+          <div className="flex-1 overflow-y-auto p-4 bg-[#FAF9F5] relative space-y-4 font-sans text-stone-800" id="tab-scroller">
+            {activeTab === 0 && (
+              <TabHome
+                patientInfo={patientInfo}
+                gaitScore={gaitScore}
+                dailySummary={dailySummary}
+                onChangeTab={(tabIdx) => setActiveTab(tabIdx)}
+                onTriggerAlertSim={handleSimulateAlert}
+                showSimulatedAlert={showSimulatedAlert}
+                onDismissAlert={handleDismissAlert}
+                currentStage={currentStage}
+              />
+            )}
+            {activeTab === 1 && (
+              <TabCondition
+                patientInfo={patientInfo}
+                currentStage={currentStage}
+                stageSpeed={stageSpeed}
+                historyData={historyData}
+                onUpdateStage={handleUpdateStage}
+              />
+            )}
+            {activeTab === 2 && (
+              <TabReports
+                patientInfo={patientInfo}
+                currentStage={currentStage}
+                stageSpeed={stageSpeed}
+                gaitScore={gaitScore}
+                historyData={historyData}
+                savedReports={savedReports}
+                onAddReport={handleAddReport}
+                onDeleteReport={handleDeleteReport}
+              />
+            )}
+            {activeTab === 3 && (
+              <TabProfile
+                patientInfo={patientInfo}
+                onUpdatePatientInfo={(info) => setPatientInfo(info)}
+              />
+            )}
+          </div>
+
+          {/* 4-TAB BOTTOM NAVIGATION NAV-BAR */}
+          <nav className="bg-white border-t border-stone-100 px-2 py-2 flex justify-around items-center select-none shrink-0 shadow-xs" id="bottom-bar-navigation">
+            
+            {/* Tab 1: Home */}
+            <button
+              onClick={() => setActiveTab(0)}
+              className={`flex flex-col items-center justify-center p-1.5 rounded-xl transition-all focus:outline-none cursor-pointer ${
+                activeTab === 0 ? "text-[#2A8B80] bg-[#EAF4F3]/40" : "text-stone-400 hover:text-stone-600"
+              }`}
+              style={{ width: "22%" }}
+              id="navigation-tab-0"
+            >
+              <Home size={22} className={activeTab === 0 ? "stroke-[2.5]" : "stroke-[1.8]"} />
+              <span className={`text-[11px] mt-1 font-bold font-sans ${activeTab === 0 ? "text-[#1E6B65]" : "text-stone-400"}`}>
+                首頁
+              </span>
+            </button>
+
+            {/* Tab 2: Condition */}
+            <button
+              onClick={() => setActiveTab(1)}
+              className={`flex flex-col items-center justify-center p-1.5 rounded-xl transition-all focus:outline-none cursor-pointer ${
+                activeTab === 1 ? "text-[#2A8B80] bg-[#EAF4F3]/40" : "text-stone-400 hover:text-stone-600"
+              }`}
+              style={{ width: "22%" }}
+              id="navigation-tab-1"
+            >
+              <TrendingUp size={22} className={activeTab === 1 ? "stroke-[2.5]" : "stroke-[1.8]"} />
+              <span className={`text-[11px] mt-1 font-bold font-sans ${activeTab === 1 ? "text-[#1E6B65]" : "text-stone-400"}`}>
+                病情
+              </span>
+            </button>
+
+            {/* Tab 3: Reports */}
+            <button
+              onClick={() => setActiveTab(2)}
+              className={`flex flex-col items-center justify-center p-1.5 rounded-xl transition-all focus:outline-none cursor-pointer ${
+                activeTab === 2 ? "text-[#2A8B80] bg-[#EAF4F3]/40" : "text-stone-400 hover:text-stone-600"
+              }`}
+              style={{ width: "22%" }}
+              id="navigation-tab-2"
+            >
+              <div>
+                <FileText size={22} className={activeTab === 2 ? "stroke-[2.5]" : "stroke-[1.8]"} />
+              </div>
+              <span className={`text-[11px] mt-1 font-bold font-sans ${activeTab === 2 ? "text-[#1E6B65]" : "text-stone-400"}`}>
+                報告
+              </span>
+            </button>
+
+            {/* Tab 4: Profile */}
+            <button
+              onClick={() => setActiveTab(3)}
+              className={`flex flex-col items-center justify-center p-1.5 rounded-xl transition-all focus:outline-none cursor-pointer ${
+                activeTab === 3 ? "text-[#2A8B80] bg-[#EAF4F3]/40" : "text-stone-400 hover:text-stone-600"
+              }`}
+              style={{ width: "22%" }}
+              id="navigation-tab-3"
+            >
+              <User size={22} className={activeTab === 3 ? "stroke-[2.5]" : "stroke-[1.8]"} />
+              <span className={`text-[11px] mt-1 font-bold font-sans ${activeTab === 3 ? "text-[#1E6B65]" : "text-stone-400"}`}>
+                個人
+              </span>
+            </button>
+
+          </nav>
+        </div>
+      </main>
+
+    </div>
+  );
+}
