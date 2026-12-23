@@ -53,42 +53,30 @@
   }
 }
 
-/* Custom styles for high quality print preview */
+/* Only the report portal participates in the printed document. */
 @media print {
-  @page { size: A4; margin: 10mm; }
-  body { margin: 0; background: white; }
-  body * {
-    visibility: hidden;
-  }
-  #applet-viewport, #simulator-canvas, #virtual-app-body, #tab-scroller,
-  #reports-view, #pdf-preview-modal, #pdf-content-panel, #a4-printed-mock-container {
-    position: static !important;
-    display: block !important;
-    overflow: visible !important;
-    height: auto !important;
-    min-height: 0 !important;
-    max-height: none !important;
-    width: auto !important;
-    max-width: none !important;
-    transform: none !important;
-    filter: none !important;
+  @page { size: A4; margin: 12mm; }
+  body.report-print-open { margin: 0; background: white; overflow: visible !important; }
+  body.report-print-open > :not(#pdf-preview-modal) { display: none !important; }
+  #pdf-preview-modal .print-hide { display: none !important; }
+  #pdf-preview-modal, #pdf-content-panel, #a4-printed-mock-container {
+    position: static !important; display: block !important;
+    overflow: visible !important; height: auto !important;
+    min-height: 0 !important; max-height: none !important;
+    width: auto !important; max-width: none !important;
+    margin: 0 !important; padding: 0 !important;
+    background: white !important; border: 0 !important;
+    transform: none !important; box-shadow: none !important;
     backdrop-filter: none !important;
   }
-  #a4-printed-sheet, #a4-printed-sheet * {
-    visibility: visible;
-  }
   #a4-printed-sheet {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 190mm;
-    height: auto;
-    min-height: 277mm;
-    border: none;
-    box-shadow: none;
-    padding: 5mm;
-    background: white;
+    position: static !important; width: 100% !important;
+    min-height: 0 !important; height: auto !important;
+    border: 0 !important; box-shadow: none !important;
+    margin: 0 !important; padding: 0 !important; background: white;
+    print-color-adjust: exact; -webkit-print-color-adjust: exact;
   }
+  #a4-printed-sheet tr, #a4-printed-sheet h2, #a4-printed-sheet h3 { break-inside: avoid; }
 }
 
 /* Base custom modifications for premium gray gradients */
@@ -143,7 +131,7 @@
 #app-internal-header, #bottom-bar-navigation { flex-shrink: 0; }
 #tab-scroller { min-height: 0; overflow-x: hidden; overscroll-behavior-y: contain; }
 #bottom-bar-navigation button { min-height: 48px; }
-#applet-viewport button:focus-visible { outline: 3px solid #d6a245; outline-offset: 3px; }
+#applet-viewport button:focus-visible, #pdf-preview-modal button:focus-visible { outline: 3px solid #d6a245; outline-offset: 3px; }
 
 @media screen and (max-width: 767px) {
   html, body, #root { margin: 0; width: 100%; min-height: 100%; background: #FAF9F5; }
@@ -197,4 +185,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* Preserve tab drafts without exposing inactive panels to focus or screen readers. */
+[role="tabpanel"][hidden] { display: none !important; }
+#applet-viewport :is(input, textarea, select, [role="tabpanel"]):focus-visible {
+  outline: 2px solid #2A8B80; outline-offset: 3px;
+}
+@media screen and (max-width: 767px) {
+  #pdf-preview-modal input, #pdf-preview-modal textarea { font-size: 16px; }
+  #pdf-preview-modal button { min-height: 44px; }
 }

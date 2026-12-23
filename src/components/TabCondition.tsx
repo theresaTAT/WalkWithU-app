@@ -5,17 +5,13 @@ import { Activity, Sparkles } from "lucide-react";
 interface TabConditionProps {
   patientInfo: PatientInfo;
   currentStage: number;
-  stageSpeed: "穩定" | "逐漸變化" | "加速變化";
   historyData: ObservationRecord[];
-  onUpdateStage: (stage: number, speed: "穩定" | "逐漸變化" | "加速變化") => void;
 }
 
 export function TabCondition({
   patientInfo,
   currentStage,
-  stageSpeed,
-  historyData,
-  onUpdateStage
+  historyData
 }: TabConditionProps) {
   
   // Calculate a smart clinical recommendation / trend analysis dynamically
@@ -166,7 +162,7 @@ export function TabCondition({
 
       {/* Short AI Analysis replacing key indicators */}
       {aiAnalysis && (
-        <div className={`rounded-2xl p-4.5 border ${aiAnalysis.bgClass} flex items-start space-x-3.5 transition-all duration-300`} id="ai-trend-analysis-card">
+        <div className={`rounded-2xl p-4.5 border ${aiAnalysis.bgClass} flex items-start space-x-3.5 transition-all duration-300`} id="condition-trend-analysis-card">
           <div className="p-2 rounded-xl bg-white shadow-3xs shrink-0 mt-0.5">
             <Sparkles size={16} color={aiAnalysis.iconColor} className="stroke-[2.5] animate-pulse" />
           </div>

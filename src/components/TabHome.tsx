@@ -1,36 +1,15 @@
-import { PatientInfo, DailySummary } from "../types";
-import { 
-  AlertTriangle, 
-  CheckCircle, 
-  ChevronRight, 
-  Clock, 
-  Heart, 
-  Sparkles,
-  Info,
-  ShieldCheck,
-  Droplet,
-  Dumbbell
-} from "lucide-react";
+import { PatientInfo } from "../types";
+import { Sparkles } from "lucide-react";
 
 interface TabHomeProps {
   patientInfo: PatientInfo;
   gaitScore: number;
-  dailySummary: DailySummary;
-  onChangeTab: (tab: number) => void;
-  onTriggerAlertSim: () => void;
-  showSimulatedAlert: boolean;
-  onDismissAlert: () => void;
   currentStage: number;
 }
 
 export function TabHome({
   patientInfo,
   gaitScore,
-  dailySummary,
-  onChangeTab,
-  onTriggerAlertSim,
-  showSimulatedAlert,
-  onDismissAlert,
   currentStage
 }: TabHomeProps) {
 
@@ -58,17 +37,8 @@ export function TabHome({
     }
   };
 
-  // Calculate fall risk percentage dynamically
-  const fallRisk = Math.max(
-    10,
-    Math.min(
-      99,
-      Math.round((100 - gaitScore) * 1.1 + currentStage * 4.5)
-    )
-  );
-
   // AI colloquial trend explanations (1 or 2 warm sentences)
-  const getAiTrendMessage = (score: number, stage: number) => {
+  const getAiTrendMessage = (score: number) => {
     if (score >= 80) {
       return `在這組模擬情境中，「${patientInfo.name}」的步態示例分數為 ${score} 分，畫面呈現較平穩的行走模式。你可以到「病情」查看示例趨勢，或在報告加入家屬觀察。`;
     } else if (score >= 60) {
@@ -79,7 +49,7 @@ export function TabHome({
   };
 
   const stageColorClass = getStageColorClass(gaitScore);
-  const aiTrendMessage = getAiTrendMessage(gaitScore, currentStage);
+  const aiTrendMessage = getAiTrendMessage(gaitScore);
 
   return (
     <div className="space-y-6" id="home-view">
@@ -165,7 +135,7 @@ export function TabHome({
 
 
       {/* 3. AI COLLOQUIAL TREND ANALYSIS */}
-      <div className="bg-[#EAF4F3] border border-[#2A8B80]/15 rounded-2xl p-5" id="ai-trend-analysis-card">
+      <div className="bg-[#EAF4F3] border border-[#2A8B80]/15 rounded-2xl p-5" id="home-trend-analysis-card">
         <h4 className="text-sm font-bold text-[#1E6B65] flex items-center mb-2">
           <Sparkles size={14} className="text-[#2A8B80] mr-1" />
           <span>最新步態趨勢摘要（示例）</span>

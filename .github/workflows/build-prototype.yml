@@ -2,6 +2,8 @@ name: Build WalkWithU prototype
 
 on:
   push:
+    branches: ['**']
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
@@ -27,6 +29,10 @@ jobs:
           node-version: '22'
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Check TypeScript
+        run: npm run lint
+      - name: Run tests
+        run: npm test
       - name: Build production app
         run: npm run build
       - name: Save production files
@@ -34,5 +40,12 @@ jobs:
         with:
           name: walkwithu-production-${{ github.sha }}
           path: dist/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Save dependency lockfile
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: walkwithu-dependency-lock-${{ github.sha }}
+          path: package-lock.json
           if-no-files-found: error
           retention-days: 7

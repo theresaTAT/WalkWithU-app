@@ -1,28 +1,23 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { 
   defaultPatientInfo, 
-  mockObservationHistory, 
-  defaultSavedReports 
+  mockObservationHistory
 } from "./mockData";
-import { PatientInfo, DailySummary, SavedReport, ObservationRecord } from "./types";
+import { PatientInfo, ObservationRecord } from "./types";
 import { TabHome } from "./components/TabHome";
 import { TabCondition } from "./components/TabCondition";
 import { TabReports } from "./components/TabReports";
 import { TabProfile } from "./components/TabProfile";
 import { 
-  Heart, 
   Home, 
   TrendingUp, 
   FileText, 
   User, 
-  Settings2, 
-  Smartphone, 
   Activity,
   Award,
   BatteryCharging,
   Wifi,
   Signal,
-  UserCheck,
   Edit2
 } from "lucide-react";
 
@@ -43,18 +38,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<number>(0);
   const [patientInfo, setPatientInfo] = useState<PatientInfo>(defaultPatientInfo);
   const [gaitScore, setGaitScore] = useState<number>(58); // default red warning score (需注意)
-  const [dailySummary, setDailySummary] = useState<DailySummary>({
-    steps: 3420,
-    activeMinutes: 28,
-    abnormalCount: 3
-  });
   
   const [currentStage, setCurrentStage] = useState<number>(4); // Demonstration scenario, not a clinical stage
-  const [stageSpeed, setStageSpeed] = useState<"穩定" | "逐漸變化" | "加速變化">("逐漸變化");
-  const [showSimulatedAlert, setShowSimulatedAlert] = useState<boolean>(true);
-  
-  // Local persistence simulating real DB
-  const [savedReports, setSavedReports] = useState<SavedReport[]>([]);
   const [historyData, setHistoryData] = useState<ObservationRecord[]>(() => mockObservationHistory.map((record, index) =>
     index === mockObservationHistory.length - 1 ? { ...record, ...scenarioReadings[3], notes: "示例情境 4：模擬讀數" } : { ...record }
   ));
@@ -64,61 +49,19 @@ export default function App() {
   const [tempProfile, setTempProfile] = useState<PatientInfo>({ ...defaultPatientInfo });
   const [isFullscreenMode, setIsFullscreenMode] = useState<boolean>(false);
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState<boolean>(false);
-
-  // Load from local storage if available for instant feel, otherwise use defaults
-  useEffect(() => {
-    const loadedReports = localStorage.getItem("wn_saved_reports");
-    if (loadedReports) {
-      try {
-        setSavedReports(JSON.parse(loadedReports));
-      } catch (e) {
-        setSavedReports(defaultSavedReports);
-      }
-    } else {
-      setSavedReports(defaultSavedReports);
-      localStorage.setItem("wn_saved_reports", JSON.stringify(defaultSavedReports));
-    }
-
-  }, []);
-
-  // Save report helper
-  const handleAddReport = (newReport: SavedReport) => {
-    const updated = [newReport, ...savedReports];
-    setSavedReports(updated);
-    localStorage.setItem("wn_saved_reports", JSON.stringify(updated));
-  };
-
-  // Delete report helper
-  const handleDeleteReport = (id: string) => {
-    const updated = savedReports.filter(r => r.id !== id);
-    setSavedReports(updated);
-    localStorage.setItem("wn_saved_reports", JSON.stringify(updated));
-  };
+  const [profileError, setProfileError] = useState("");
+  const sidebarRef = useRef<HTMLElement>(null);
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
 
   // Simulates a gait shift when stage changes
-  const handleUpdateStage = (stage: number, speed: "穩定" | "逐漸變化" | "加速變化") => {
+  const handleUpdateStage = (stage: number) => {
     stage = Math.max(1, Math.min(7, Math.round(stage)));
     setCurrentStage(stage);
-    setStageSpeed(speed);
     
     // Each demonstration scenario has a consistent synthetic score and history point.
     const readings = scenarioReadings[stage - 1];
     const targetScore = readings.gaitScore;
-    const steps = [6200, 5100, 4600, 3420, 2100, 950, 180][stage - 1];
-    const abnormals = [0, 0, 1, 3, 6, 12, 20][stage - 1];
-
     setGaitScore(targetScore);
-    setDailySummary(prev => ({
-      ...prev,
-      steps,
-      abnormalCount: abnormals
-    }));
-    
-    if (targetScore < 60) {
-      setShowSimulatedAlert(true);
-    } else {
-      setShowSimulatedAlert(false);
-    }
 
     // Append / adjust last history item for charts to reflect current state
     setHistoryData(previous => previous.map((record, index) =>
@@ -134,36 +77,82 @@ export default function App() {
 
   useEffect(() => {
     if (!mobileSettingsOpen) return;
-    document.querySelector<HTMLButtonElement>(".mobile-settings-close")?.focus();
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileSettingsOpen(false);
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const sidebar = sidebarRef.current;
+    sidebar?.querySelector<HTMLButtonElement>(".mobile-settings-close")?.focus();
+    const handleSettingsKeys = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMobileSettingsOpen(false);
+      }
+      if (event.key !== "Tab" || !sidebar) return;
+      const controls = Array.from(sidebar.querySelectorAll<HTMLElement>(
+        'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      )).filter(element => element.offsetParent !== null && !element.hasAttribute("disabled"));
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault(); last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault(); first?.focus();
+      }
     };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
+    window.addEventListener("keydown", handleSettingsKeys);
+    return () => {
+      window.removeEventListener("keydown", handleSettingsKeys);
+      if (settingsButtonRef.current?.offsetParent !== null) settingsButtonRef.current?.focus();
+      else if (opener?.isConnected) opener.focus();
+    };
   }, [mobileSettingsOpen]);
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 768px)");
+    const closeOnDesktop = () => { if (desktop.matches) setMobileSettingsOpen(false); };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, []);
 
   // Profile saver helper
   const handleSaveProfile = () => {
-    setPatientInfo(tempProfile);
+    if (!tempProfile.name.trim()) {
+      setProfileError("請輸入示例姓名。");
+      document.getElementById("sidebar-profile-name")?.focus();
+      return;
+    }
+    if (!Number.isInteger(tempProfile.age) || tempProfile.age < 1 || tempProfile.age > 120) {
+      setProfileError("請輸入 1 至 120 的整數年齡。");
+      document.getElementById("sidebar-profile-age")?.focus();
+      return;
+    }
+    setPatientInfo({ ...tempProfile, name: tempProfile.name.trim() });
+    setProfileError("");
     setIsEditingProfile(false);
   };
 
   // The alert shortcut uses the same scenario update as the level controls.
   const handleSimulateAlert = () => {
-    handleUpdateStage(5, "加速變化");
+    handleUpdateStage(5);
     setActiveTab(0);
     setMobileSettingsOpen(false);
   };
 
-  const handleDismissAlert = () => {
-    setShowSimulatedAlert(false);
+  const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    let next = index;
+    if (event.key === "ArrowRight") next = (index + 1) % 4;
+    else if (event.key === "ArrowLeft") next = (index + 3) % 4;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = 3;
+    else return;
+    event.preventDefault();
+    setActiveTab(next);
+    document.getElementById(`navigation-tab-${next}`)?.focus();
   };
 
   return (
     <div className="min-h-screen bg-[#1F1E1C] text-stone-100 font-sans flex flex-col md:flex-row" id="applet-viewport">
       
       {/* LEFT STATIC DYNAMIC SIDEBAR CONTROL CENTER - Premium professional environment mockup */}
-      <aside className={`w-full md:w-85 border-b md:border-b-0 md:border-r border-stone-800 p-5 shrink-0 flex flex-col justify-between bg-[#1A1917] ${mobileSettingsOpen ? "mobile-settings-open" : ""}`} id="control-sidebar" aria-label="示範設定">
+      <aside ref={sidebarRef} className={`w-full md:w-85 border-b md:border-b-0 md:border-r border-stone-800 p-5 shrink-0 flex flex-col justify-between bg-[#1A1917] ${mobileSettingsOpen ? "mobile-settings-open" : ""}`} id="control-sidebar" aria-label="示範設定" role={mobileSettingsOpen ? "dialog" : undefined} aria-modal={mobileSettingsOpen || undefined}>
         <button type="button" className="mobile-settings-close" onClick={() => setMobileSettingsOpen(false)}>返回應用程式 ×</button>
         <div className="space-y-6">
           {/* App Branding block wrapper */}
@@ -187,6 +176,7 @@ export default function App() {
               <button 
                 onClick={() => {
                   setTempProfile({ ...patientInfo });
+                  setProfileError("");
                   setIsEditingProfile(!isEditingProfile);
                 }}
                 className="text-xs text-stone-400 hover:text-white flex items-center space-x-1 cursor-pointer font-sans font-bold"
@@ -198,10 +188,12 @@ export default function App() {
             </div>
 
             {isEditingProfile ? (
-              <div className="space-y-2 mt-2 animate-fade-in" id="edit-profile-form">
+              <form className="space-y-2 mt-2 animate-fade-in" id="edit-profile-form" noValidate onSubmit={(event) => { event.preventDefault(); handleSaveProfile(); }}>
+                <p className="text-xs text-stone-400">請只輸入虛構示例資料。</p>
                 <div>
-                  <label className="text-[9px] text-stone-500 block">長輩名稱</label>
+                  <label htmlFor="sidebar-profile-name" className="text-xs text-stone-400 block">長輩名稱</label>
                   <input 
+                    id="sidebar-profile-name" required maxLength={60}
                     type="text" 
                     value={tempProfile.name}
                     onChange={(e) => setTempProfile({ ...tempProfile, name: e.target.value })}
@@ -209,8 +201,9 @@ export default function App() {
                   />
                 </div>
                 <div>
-                  <label className="text-[9px] text-stone-500 block">年齡 (歲)</label>
+                  <label htmlFor="sidebar-profile-age" className="text-xs text-stone-400 block">年齡 (歲)</label>
                   <input 
+                    id="sidebar-profile-age" min={1} max={120} step={1} required
                     type="number" 
                     value={tempProfile.age}
                     onChange={(e) => setTempProfile({ ...tempProfile, age: Number(e.target.value) })}
@@ -218,8 +211,9 @@ export default function App() {
                   />
                 </div>
                 <div>
-                  <label className="text-[9px] text-stone-500 block">看診主治醫生</label>
+                  <label htmlFor="sidebar-profile-clinician" className="text-xs text-stone-400 block">看診主治醫生</label>
                   <input 
+                    id="sidebar-profile-clinician" maxLength={80}
                     type="text" 
                     value={tempProfile.clinician}
                     onChange={(e) => setTempProfile({ ...tempProfile, clinician: e.target.value })}
@@ -227,22 +221,23 @@ export default function App() {
                   />
                 </div>
                 <div>
-                  <label className="text-[9px] text-stone-500 block">診斷照護醫院</label>
+                  <label htmlFor="sidebar-profile-hospital" className="text-xs text-stone-400 block">診斷照護醫院</label>
                   <input 
+                    id="sidebar-profile-hospital" maxLength={120}
                     type="text" 
                     value={tempProfile.hospital}
                     onChange={(e) => setTempProfile({ ...tempProfile, hospital: e.target.value })}
                     className="w-full bg-stone-800 border border-stone-700 rounded-lg p-1.5 text-xs focus:outline-none focus:border-[#2A8B80] text-white font-bold"
                   />
                 </div>
-                <button 
-                  onClick={handleSaveProfile}
+                {profileError && <p id="sidebar-profile-error" role="alert" className="text-sm text-red-200">{profileError}</p>}
+                <button type="submit"
                   className="w-full bg-[#2A8B80] hover:bg-[#1E6B65] text-white text-xs font-bold py-2 px-2 rounded-lg tracking-wide transition cursor-pointer shadow-xs"
                   id="btn-save-profile"
                 >
                   儲存變更
                 </button>
-              </div>
+              </form>
             ) : (
               <div className="space-y-1.5 text-xs text-stone-300 font-sans" id="profile-details-display">
                 <p className="text-[11px] text-stone-400 mb-3">以下為虛構示例，請勿輸入真實個人資料。</p>
@@ -282,7 +277,7 @@ export default function App() {
                 🚨 模擬異常警訊
               </button>
               <button 
-                onClick={() => handleUpdateStage(1, "穩定")}
+                onClick={() => handleUpdateStage(1)}
                 className="bg-stone-800 hover:bg-stone-700 text-stone-200 text-[10px] font-bold py-2 px-2 rounded-xl text-center transition cursor-pointer border border-stone-700"
                 id="sidebar-btn-stage1"
               >
@@ -297,7 +292,8 @@ export default function App() {
                 {[1, 2, 3, 4, 5, 6, 7].map((num) => (
                   <button
                     key={num}
-                    onClick={() => handleUpdateStage(num, num <= 3 ? "穩定" : num <= 5 ? "逐漸變化" : "加速變化")}
+                    onClick={() => handleUpdateStage(num)}
+                    aria-label={`示例情境 ${num}`} aria-pressed={currentStage === num}
                     className={`text-[10px] py-1 rounded font-mono font-bold transition ${
                       currentStage === num
                         ? "bg-[#2A8B80] text-white"
@@ -338,7 +334,7 @@ export default function App() {
       </aside>
 
       {/* CENTRAL PHONE SIMULATOR FRAME OR EXTENDED CANVAS ZONE */}
-      <main className="flex-1 flex items-center justify-center p-3 md:p-6 bg-radial-gradient from-stone-900 to-stone-950 relative overflow-y-auto" id="simulator-canvas">
+      <main inert={mobileSettingsOpen || undefined} className="flex-1 flex items-center justify-center p-3 md:p-6 bg-radial-gradient from-stone-900 to-stone-950 relative overflow-y-auto" id="simulator-canvas">
         
         {/* If fullscreen-mode was toggled, remove smartphone shell frame and expand app beautifully */}
         <div 
@@ -373,55 +369,44 @@ export default function App() {
             </div>
             <div className="app-header-actions">
               <span className="prototype-label">互動原型｜模擬資料</span>
-              <button type="button" className="mobile-settings-toggle" onClick={() => setMobileSettingsOpen(true)} aria-expanded={mobileSettingsOpen} aria-controls="control-sidebar">示範設定</button>
+              <button ref={settingsButtonRef} type="button" className="mobile-settings-toggle" onClick={() => setMobileSettingsOpen(true)} aria-expanded={mobileSettingsOpen} aria-controls="control-sidebar">示範設定</button>
             </div>
           </header>
 
           {/* ACTIVE TAB CONTAINER PANEL PANEL */}
-          <div className="flex-1 overflow-y-auto p-4 bg-[#FAF9F5] relative space-y-4 font-sans text-stone-800" id="tab-scroller">
-            {activeTab === 0 && (
+          <div className="flex-1 overflow-y-auto p-4 bg-[#FAF9F5] relative font-sans text-stone-800" id="tab-scroller">
+            <section id="tab-panel-0" role="tabpanel" aria-labelledby="navigation-tab-0" hidden={activeTab !== 0} tabIndex={0}>
               <TabHome
                 patientInfo={patientInfo}
                 gaitScore={gaitScore}
-                dailySummary={dailySummary}
-                onChangeTab={(tabIdx) => setActiveTab(tabIdx)}
-                onTriggerAlertSim={handleSimulateAlert}
-                showSimulatedAlert={showSimulatedAlert}
-                onDismissAlert={handleDismissAlert}
                 currentStage={currentStage}
               />
-            )}
-            {activeTab === 1 && (
+            </section>
+            <section id="tab-panel-1" role="tabpanel" aria-labelledby="navigation-tab-1" hidden={activeTab !== 1} tabIndex={0}>
               <TabCondition
                 patientInfo={patientInfo}
                 currentStage={currentStage}
-                stageSpeed={stageSpeed}
                 historyData={historyData}
-                onUpdateStage={handleUpdateStage}
               />
-            )}
-            {activeTab === 2 && (
+            </section>
+            <section id="tab-panel-2" role="tabpanel" aria-labelledby="navigation-tab-2" hidden={activeTab !== 2} tabIndex={0}>
               <TabReports
+                isActive={activeTab === 2}
                 patientInfo={patientInfo}
                 currentStage={currentStage}
-                stageSpeed={stageSpeed}
-                gaitScore={gaitScore}
                 historyData={historyData}
-                savedReports={savedReports}
-                onAddReport={handleAddReport}
-                onDeleteReport={handleDeleteReport}
               />
-            )}
-            {activeTab === 3 && (
+            </section>
+            <section id="tab-panel-3" role="tabpanel" aria-labelledby="navigation-tab-3" hidden={activeTab !== 3} tabIndex={0}>
               <TabProfile
                 patientInfo={patientInfo}
                 onUpdatePatientInfo={(info) => setPatientInfo(info)}
               />
-            )}
+            </section>
           </div>
 
           {/* 4-TAB BOTTOM NAVIGATION NAV-BAR */}
-          <nav className="bg-white border-t border-stone-100 px-2 py-2 flex justify-around items-center select-none shrink-0 shadow-xs" id="bottom-bar-navigation">
+          <nav role="tablist" aria-label="應用程式分頁" className="bg-white border-t border-stone-100 px-2 py-2 flex justify-around items-center select-none shrink-0 shadow-xs" id="bottom-bar-navigation">
             
             {/* Tab 1: Home */}
             <button
@@ -431,6 +416,7 @@ export default function App() {
               }`}
               style={{ width: "22%" }}
               id="navigation-tab-0"
+              role="tab" aria-selected={activeTab === 0} aria-controls="tab-panel-0" tabIndex={activeTab === 0 ? 0 : -1} onKeyDown={(event) => handleTabKeyDown(event, 0)}
             >
               <Home size={22} className={activeTab === 0 ? "stroke-[2.5]" : "stroke-[1.8]"} />
               <span className={`text-[11px] mt-1 font-bold font-sans ${activeTab === 0 ? "text-[#1E6B65]" : "text-stone-400"}`}>
@@ -446,6 +432,7 @@ export default function App() {
               }`}
               style={{ width: "22%" }}
               id="navigation-tab-1"
+              role="tab" aria-selected={activeTab === 1} aria-controls="tab-panel-1" tabIndex={activeTab === 1 ? 0 : -1} onKeyDown={(event) => handleTabKeyDown(event, 1)}
             >
               <TrendingUp size={22} className={activeTab === 1 ? "stroke-[2.5]" : "stroke-[1.8]"} />
               <span className={`text-[11px] mt-1 font-bold font-sans ${activeTab === 1 ? "text-[#1E6B65]" : "text-stone-400"}`}>
@@ -461,6 +448,7 @@ export default function App() {
               }`}
               style={{ width: "22%" }}
               id="navigation-tab-2"
+              role="tab" aria-selected={activeTab === 2} aria-controls="tab-panel-2" tabIndex={activeTab === 2 ? 0 : -1} onKeyDown={(event) => handleTabKeyDown(event, 2)}
             >
               <div>
                 <FileText size={22} className={activeTab === 2 ? "stroke-[2.5]" : "stroke-[1.8]"} />
@@ -478,6 +466,7 @@ export default function App() {
               }`}
               style={{ width: "22%" }}
               id="navigation-tab-3"
+              role="tab" aria-selected={activeTab === 3} aria-controls="tab-panel-3" tabIndex={activeTab === 3 ? 0 : -1} onKeyDown={(event) => handleTabKeyDown(event, 3)}
             >
               <User size={22} className={activeTab === 3 ? "stroke-[2.5]" : "stroke-[1.8]"} />
               <span className={`text-[11px] mt-1 font-bold font-sans ${activeTab === 3 ? "text-[#1E6B65]" : "text-stone-400"}`}>

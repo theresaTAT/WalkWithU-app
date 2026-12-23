@@ -1,79 +1,75 @@
-import { useState, useEffect } from "react";
-import { PatientInfo, ObservationRecord, SavedReport } from "../types";
+import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import type { PatientInfo, ObservationRecord } from "../types";
+import { getMonthlyDateRange } from "../reportPeriods";
 import { 
   Calendar, 
   FileText, 
   Eye, 
   Download, 
   AlertCircle, 
-  Info,
   CheckCircle,
-  X,
-  User,
-  Activity,
-  ArrowRight
+  X
 } from "lucide-react";
 
 interface TabReportsProps {
   patientInfo: PatientInfo;
   currentStage: number;
-  stageSpeed: string;
-  gaitScore: number;
   historyData: ObservationRecord[];
-  savedReports: SavedReport[];
-  onAddReport: (newReport: SavedReport) => void;
-  onDeleteReport: (id: string) => void;
+  isActive?: boolean;
 }
 
-type ReportRange = "30D" | "3M" | "6M" | "CUSTOM";
+type ReportRange = "1M" | "3M" | "6M" | "CUSTOM";
 
 export function TabReports({
   patientInfo,
   currentStage,
-  stageSpeed,
-  gaitScore,
   historyData,
-  savedReports,
-  onAddReport,
-  onDeleteReport
+  isActive = true
 }: TabReportsProps) {
-  const [reportRange, setReportRange] = useState<ReportRange>("30D");
-  const [startDate, setStartDate] = useState<string>("2026-05-26");
-  const [endDate, setEndDate] = useState<string>("2026-06-25");
+  const sampleMonths = historyData.map(record => record.date);
+  const initialRange = getMonthlyDateRange(sampleMonths, 1);
+  const [reportRange, setReportRange] = useState<ReportRange>("1M");
+  const [startDate, setStartDate] = useState<string>(initialRange.start);
+  const [endDate, setEndDate] = useState<string>(initialRange.end);
   const [familyNote, setFamilyNote] = useState<string>("");
   const [showExportSuccess, setShowExportSuccess] = useState<boolean>(false);
   const [showPdfModal, setShowPdfModal] = useState<boolean>(false);
+  const pdfDialogRef = useRef<HTMLDivElement>(null);
+  const pdfCloseRef = useRef<HTMLButtonElement>(null);
+  const exportNoticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Set dates depending on range
+  useEffect(() => () => {
+    if (exportNoticeTimer.current !== null) clearTimeout(exportNoticeTimer.current);
+  }, []);
+
   useEffect(() => {
-    if (reportRange === "30D") {
-      setStartDate("2026-05-26");
-      setEndDate("2026-06-25");
-    } else if (reportRange === "3M") {
-      setStartDate("2026-03-26");
-      setEndDate("2026-06-25");
-    } else if (reportRange === "6M") {
-      setStartDate("2025-12-26");
-      setEndDate("2026-06-25");
-    }
-  }, [reportRange]);
+    if (!isActive) setShowPdfModal(false);
+  }, [isActive]);
+
+  // Presets use whole sample months, so 1/3/6 months select the expected records.
+  useEffect(() => {
+    if (reportRange === "CUSTOM") return;
+    const length = reportRange === "1M" ? 1 : reportRange === "3M" ? 3 : 6;
+    const dates = getMonthlyDateRange(historyData.map(record => record.date), length);
+    setStartDate(dates.start);
+    setEndDate(dates.end);
+  }, [reportRange, historyData]);
 
   // The original dataset contains monthly illustrative summaries, not raw daily readings.
   const orderedHistory = [...historyData].sort((a, b) => a.date.localeCompare(b.date));
   const availableStart = orderedHistory.length ? orderedHistory[0].date + "-01" : "";
   const lastMonth = orderedHistory[orderedHistory.length - 1]?.date;
-  const availableEnd = lastMonth
-    ? new Date(Date.UTC(Number(lastMonth.slice(0, 4)), Number(lastMonth.slice(5, 7)), 0)).toISOString().slice(0, 10)
-    : "";
+  const availableEnd = initialRange.end;
   const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value)
     && !Number.isNaN(Date.parse(value))
     && new Date(value).toISOString().slice(0, 10) === value;
-  const rangeError = !validDate(startDate) || !validDate(endDate)
+  const rangeError = !orderedHistory.length
+    ? "目前沒有可供示範的資料。"
+    : !validDate(startDate) || !validDate(endDate)
     ? "請選擇有效的開始及結束日期。"
     : startDate > endDate
     ? "結束日期必須與開始日期相同或較後。"
-    : !orderedHistory.length
-    ? "目前沒有可供示範的資料。"
     : startDate < availableStart || endDate > availableEnd
     ? `示例資料範圍為 ${availableStart} 至 ${availableEnd}，請在範圍內選擇。`
     : "";
@@ -81,6 +77,56 @@ export function TabReports({
     record.date >= startDate.slice(0, 7) && record.date <= endDate.slice(0, 7)
   );
   const canExport = !rangeError && selectedHistory.length > 0;
+
+  useEffect(() => {
+    if (!isActive || !showPdfModal || !canExport) return;
+    const dialog = pdfDialogRef.current;
+    if (!dialog) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.body.classList.add("report-print-open");
+    const focusableElements = () => [...dialog.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )].filter(element => element.getClientRects().length > 0);
+    pdfCloseRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setShowPdfModal(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const elements = focusableElements();
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+      if (!first || !last) {
+        event.preventDefault();
+        dialog.focus();
+      } else if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    const keepFocusInside = (event: FocusEvent) => {
+      if (event.target instanceof Node && !dialog.contains(event.target)) {
+        (focusableElements()[0] || dialog).focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("focusin", keepFocusInside);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("focusin", keepFocusInside);
+      document.body.style.overflow = previousOverflow;
+      document.body.classList.remove("report-print-open");
+      if (opener?.isConnected && opener.getClientRects().length > 0) opener.focus();
+    };
+  }, [isActive, showPdfModal, canExport]);
   const firstRecord = selectedHistory[0];
   const lastRecord = selectedHistory[selectedHistory.length - 1];
   const mean = (key: keyof ObservationRecord, precision: number) => selectedHistory.length
@@ -125,8 +171,9 @@ export function TabReports({
     anchor.click();
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (exportNoticeTimer.current !== null) clearTimeout(exportNoticeTimer.current);
     setShowExportSuccess(true);
-    setTimeout(() => setShowExportSuccess(false), 4000);
+    exportNoticeTimer.current = setTimeout(() => setShowExportSuccess(false), 4000);
   };
 
   const renderStaticStageBarChart = () => {
@@ -204,7 +251,7 @@ export function TabReports({
           <span>所選月份趨勢（陰影為示例範圍）</span>
           <span className="font-bold text-[#2A8B80]">平均：{metrics.avgGaitScore}分</span>
         </div>
-        <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full h-[90px]">
+        <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full h-[90px]" role="img" aria-label={`所選 ${selectedHistory.length} 個月份的模擬步態分數走勢，平均 ${metrics.avgGaitScore} 分`}>
           {/* Normal range path */}
           <path d={areaPath} className="fill-emerald-500/10 stroke-none" />
           {/* Gait score path */}
@@ -231,14 +278,16 @@ export function TabReports({
         </h4>
         
         {/* Toggle options */}
-        <div className="grid grid-cols-4 gap-1.5 bg-stone-100 p-1 rounded-xl text-center" id="report-range-buttons">
-          {(["30D", "3M", "6M", "CUSTOM"] as ReportRange[]).map((r) => {
-            const lbl = r === "30D" ? "30天" : r === "3M" ? "3月" : r === "6M" ? "6月" : "自訂";
+        <div className="grid grid-cols-4 gap-1.5 bg-stone-100 p-1 rounded-xl text-center" id="report-range-buttons" role="group" aria-label="報告時間範圍">
+          {(["1M", "3M", "6M", "CUSTOM"] as ReportRange[]).map((r) => {
+            const lbl = r === "1M" ? "1月" : r === "3M" ? "3月" : r === "6M" ? "6月" : "自訂";
             return (
               <button
                 key={r}
+                type="button"
+                aria-pressed={reportRange === r}
                 onClick={() => setReportRange(r)}
-                className={`text-xs py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                className={`min-h-11 text-xs py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
                   reportRange === r 
                     ? "bg-white text-stone-850 shadow-3xs" 
                     : "text-stone-500 hover:text-stone-800"
@@ -251,14 +300,22 @@ export function TabReports({
           })}
         </div>
 
+        {startDate && endDate && (
+          <p className="mt-2 text-[10px] text-stone-500 text-center" id="report-selected-period">
+            {startDate} 至 {endDate}
+          </p>
+        )}
+
         {/* Custom date range selectors */}
         {reportRange === "CUSTOM" && (
           <div className="grid grid-cols-2 gap-3 mt-3 animate-slide-down" id="custom-date-inputs">
             <div>
-              <label className="text-[10px] text-stone-400 block font-bold mb-0.5">開始日期</label>
+              <label htmlFor="report-start-date" className="text-[10px] text-stone-400 block font-bold mb-0.5">開始日期</label>
               <input
                 type="date"
-                aria-label="開始日期"
+                id="report-start-date"
+                aria-invalid={Boolean(rangeError)}
+                aria-describedby={rangeError ? "report-range-error report-sample-scope" : "report-sample-scope"}
                 min={availableStart}
                 max={availableEnd}
                 value={startDate}
@@ -267,10 +324,12 @@ export function TabReports({
               />
             </div>
             <div>
-              <label className="text-[10px] text-stone-400 block font-bold mb-0.5">結束日期</label>
+              <label htmlFor="report-end-date" className="text-[10px] text-stone-400 block font-bold mb-0.5">結束日期</label>
               <input
                 type="date"
-                aria-label="結束日期"
+                id="report-end-date"
+                aria-invalid={Boolean(rangeError)}
+                aria-describedby={rangeError ? "report-range-error report-sample-scope" : "report-sample-scope"}
                 min={availableStart}
                 max={availableEnd}
                 value={endDate}
@@ -285,7 +344,7 @@ export function TabReports({
       <p className="text-xs text-stone-500 leading-relaxed" id="report-sample-scope">
         模擬資料｜報告與 CSV 使用所選日期重疊月份的完整月度示例（{selectedHistory.length} 筆），並非逐日原始量測；參考範圍僅作介面示範。
       </p>
-      {(rangeError || !selectedHistory.length) && <p role="alert" className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">{rangeError || "所選範圍沒有示例資料。"}</p>}
+      {(rangeError || !selectedHistory.length) && <p id="report-range-error" role="alert" className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">{rangeError || "所選範圍沒有示例資料。"}</p>}
       {canExport && <>
       {/* 2. REPORT PREVIEW SHEET (SCROLLABLE, NO AI OPINION) */}
       <div className="bg-white rounded-2xl border border-stone-100 shadow-sm p-5 space-y-4" id="live-compiled-preview">
@@ -299,7 +358,7 @@ export function TabReports({
         </div>
 
         {/* Scrollable sheet frame */}
-        <div className="border border-stone-200 rounded-2xl bg-white p-4.5 space-y-4 relative overflow-hidden" id="mini-report-preview">
+        <div className="border border-stone-200 rounded-2xl bg-white p-4.5 space-y-4 relative overflow-hidden" id="mini-report-preview" style={{ overflowWrap: "anywhere" }}>
           
 
 
@@ -412,7 +471,7 @@ export function TabReports({
 
         {/* Add Family Note form */}
         <div className="flex flex-col gap-1" id="form-note-input">
-          <label className="text-xs font-bold text-stone-600 font-sans flex justify-between items-center">
+          <label htmlFor="textarea-family-note" className="text-xs font-bold text-stone-600 font-sans flex justify-between items-center">
             <span>新增家屬備註（請使用虛構資料）</span>
           </label>
           <textarea
@@ -421,9 +480,11 @@ export function TabReports({
             onChange={(e) => setFamilyNote(e.target.value)}
             rows={3}
             maxLength={1000}
+            aria-describedby="family-note-limit"
             className="w-full border border-stone-200 rounded-xl p-2.5 text-xs placeholder:text-stone-400 font-sans focus:outline-none focus:border-[#2A8B80] bg-white font-bold"
             id="textarea-family-note"
           />
+          <span id="family-note-limit" className="text-[10px] text-stone-500 text-right">{familyNote.length} / 1000 字</span>
         </div>
 
         {/* Action Buttons */}
@@ -452,10 +513,10 @@ export function TabReports({
         </div>
 
         {showExportSuccess && (
-          <div className="bg-emerald-50 border border-emerald-150 rounded-xl p-3.5 text-emerald-800 flex items-center space-x-2 animate-fade-in" id="export-success-toast">
+          <div className="bg-emerald-50 border border-emerald-150 rounded-xl p-3.5 text-emerald-800 flex items-center space-x-2 animate-fade-in" id="export-success-toast" role="status" aria-live="polite" aria-atomic="true">
             <CheckCircle size={16} className="text-emerald-500 shrink-0" />
             <div className="text-xs font-bold text-emerald-950 font-sans flex-1">
-              已下載所選月份的模擬資料 CSV。PDF 可於預覽視窗使用列印／儲存功能。
+              已開始下載所選月份的模擬資料 CSV。PDF 可於預覽視窗使用列印／儲存功能。
             </div>
           </div>
         )}
@@ -463,16 +524,21 @@ export function TabReports({
 
       </>}
       {/* PDF HIGH FIDELITY MOCK PREVIEW MODAL */}
-      {showPdfModal && canExport && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto animate-fade-in" id="pdf-preview-modal">
-          <div className="bg-white w-full max-w-lg rounded-2xl shadow-xl flex flex-col max-h-[90vh] overflow-hidden border border-stone-200 animate-scale-up" id="pdf-content-panel">
+      {isActive && showPdfModal && canExport && createPortal(
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto animate-fade-in" id="pdf-preview-modal" onClick={event => {
+          if (event.target === event.currentTarget) setShowPdfModal(false);
+        }}>
+          <div className="bg-white w-full max-w-lg rounded-2xl shadow-xl flex flex-col max-h-[90vh] overflow-hidden border border-stone-200 animate-scale-up" id="pdf-content-panel" ref={pdfDialogRef} role="dialog" aria-modal="true" aria-labelledby="pdf-dialog-title" tabIndex={-1}>
             {/* Header */}
-            <div className="bg-[#2A8B80] p-3.5 flex items-center justify-between text-white shrink-0">
-              <span className="text-xs font-bold font-sans tracking-wide">WalkWithU · 示例照護報告（PDF 預覽）</span>
+            <div className="print-hide bg-[#2A8B80] p-3.5 flex items-center justify-between text-white shrink-0">
+              <span id="pdf-dialog-title" className="text-xs font-bold font-sans tracking-wide">WalkWithU · 示例照護報告（PDF 預覽）</span>
               <button 
                 onClick={() => setShowPdfModal(false)}
-                className="text-white/80 hover:text-white p-1 rounded focus:outline-none cursor-pointer"
+                className="text-white/80 hover:text-white min-w-11 min-h-11 flex items-center justify-center p-1 rounded cursor-pointer"
                 id="btn-close-pdf-modal"
+                type="button"
+                ref={pdfCloseRef}
+                aria-label="關閉 PDF 預覽"
               >
                 <X size={18} />
               </button>
@@ -480,7 +546,7 @@ export function TabReports({
 
             {/* Simulated Printed Paper sheet */}
             <div className="p-5 overflow-y-auto bg-stone-100 flex-1" id="a4-printed-mock-container">
-              <div className="bg-white aspect-[1/1.414] w-full p-6 shadow-sm rounded-sm border border-stone-250 text-stone-700 flex flex-col justify-between font-sans leading-relaxed text-xs" id="a4-printed-sheet">
+              <div className="bg-white aspect-[1/1.414] w-full p-6 shadow-sm rounded-sm border border-stone-250 text-stone-700 flex flex-col justify-between font-sans leading-relaxed text-xs" id="a4-printed-sheet" style={{ overflowWrap: "anywhere" }}>
                 
                 {/* Header info */}
                 <div className="border-b-2 border-[#2A8B80] pb-2">
@@ -495,7 +561,7 @@ export function TabReports({
                   </div>
                   <div className="flex justify-between text-[9px] text-stone-400 mt-1.5 font-mono">
                     <span>時間區間: {startDate} 至 {endDate}</span>
-                    <span>示例資料截至: 2026-06</span>
+                    <span>示例資料截至: {lastMonth}</span>
                   </div>
                 </div>
 
@@ -577,7 +643,7 @@ export function TabReports({
                   <h3 className="text-[11px] font-bold text-[#1E6B65] border-l-2 border-[#2A8B80] pl-1.5">
                     三、 家屬日常照護觀察備註
                   </h3>
-                  <div className="bg-stone-50 p-2 rounded border border-stone-150 text-[10px] text-stone-600 font-bold whitespace-pre-wrap min-h-[45px]">
+                  <div className="bg-stone-50 p-2 rounded border border-stone-150 text-[10px] text-stone-600 font-bold whitespace-pre-wrap min-h-[45px]" style={{ overflowWrap: "anywhere" }}>
                     {familyNote || "（家屬未填寫本次報告的備註內容）"}
                   </div>
                 </div>
@@ -598,22 +664,23 @@ export function TabReports({
             </div>
 
             {/* Print trigger */}
-            <div className="bg-stone-100 p-3.5 flex justify-end space-x-2 border-t border-stone-200">
+            <div className="print-hide bg-stone-100 p-3.5 flex justify-end space-x-2 border-t border-stone-200">
               <button
                 onClick={() => setShowPdfModal(false)}
-                className="bg-white hover:bg-stone-200 border border-stone-300 text-stone-700 text-xs font-bold py-2 px-4 rounded-xl transition cursor-pointer"
+                className="min-h-11 bg-white hover:bg-stone-200 border border-stone-300 text-stone-700 text-xs font-bold py-2 px-4 rounded-xl transition cursor-pointer"
               >
                 關閉預覽
               </button>
               <button
                 onClick={() => window.print()}
-                className="bg-[#2A8B80] hover:bg-[#1E6B65] text-white text-xs font-bold py-2 px-4 rounded-xl transition cursor-pointer flex items-center space-x-1"
+                className="min-h-11 bg-[#2A8B80] hover:bg-[#1E6B65] text-white text-xs font-bold py-2 px-4 rounded-xl transition cursor-pointer flex items-center space-x-1"
               >
                 <span>呼叫列印 (儲存為 PDF)</span>
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
     </div>
