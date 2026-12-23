@@ -58,99 +58,97 @@ export function TabReports({
     }
   }, [reportRange]);
 
-  // Wear rate mock
-  const deviceWearRate = "94%";
-
-  // Formulate dynamic but deterministic metrics for report range
-  const getReportMetrics = () => {
-    let multiplier = 1.0;
-    let trend = "穩定 ➔";
-    let trendColor = "text-[#2E2D2B]";
-    let abnormalCount = 5;
-
-    if (reportRange === "3M") {
-      multiplier = 1.08;
-      trend = "輕微下降 ↘";
-      trendColor = "text-[#D97706]";
-      abnormalCount = 18;
-    } else if (reportRange === "6M") {
-      multiplier = 1.15;
-      trend = "退化 ↘";
-      trendColor = "text-[#DC2626]";
-      abnormalCount = 38;
-    } else if (reportRange === "CUSTOM") {
-      multiplier = 1.05;
-      trend = "波動 ➔";
-      trendColor = "text-[#D97706]";
-      abnormalCount = 12;
-    }
-
-    const avgGaitScore = Math.round(gaitScore * multiplier > 94 ? 94 : gaitScore * multiplier);
-    
-    // Core metrics calculation
-    const walkingSpeedAvg = +(0.68 * multiplier).toFixed(2);
-    const strideVariabilityAvg = +(6.2 / multiplier).toFixed(1);
-    const doubleSupportAvg = +(35.5 / multiplier).toFixed(1);
-    const symmetryIndexAvg = +(7.6 / multiplier).toFixed(1);
-
-    // Prior changes (e.g., last month)
-    const walkingSpeedChange = -0.04;
-    const strideVariabilityChange = +0.3;
-    const doubleSupportChange = +1.1;
-    const symmetryIndexChange = +0.2;
-
-    return {
-      avgGaitScore,
-      trend,
-      trendColor,
-      abnormalCount,
-      walkingSpeedAvg,
-      strideVariabilityAvg,
-      doubleSupportAvg,
-      symmetryIndexAvg,
-      walkingSpeedChange,
-      strideVariabilityChange,
-      doubleSupportChange,
-      symmetryIndexChange
-    };
+  // The original dataset contains monthly illustrative summaries, not raw daily readings.
+  const orderedHistory = [...historyData].sort((a, b) => a.date.localeCompare(b.date));
+  const availableStart = orderedHistory.length ? orderedHistory[0].date + "-01" : "";
+  const lastMonth = orderedHistory[orderedHistory.length - 1]?.date;
+  const availableEnd = lastMonth
+    ? new Date(Date.UTC(Number(lastMonth.slice(0, 4)), Number(lastMonth.slice(5, 7)), 0)).toISOString().slice(0, 10)
+    : "";
+  const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value)
+    && !Number.isNaN(Date.parse(value))
+    && new Date(value).toISOString().slice(0, 10) === value;
+  const rangeError = !validDate(startDate) || !validDate(endDate)
+    ? "請選擇有效的開始及結束日期。"
+    : startDate > endDate
+    ? "結束日期必須與開始日期相同或較後。"
+    : !orderedHistory.length
+    ? "目前沒有可供示範的資料。"
+    : startDate < availableStart || endDate > availableEnd
+    ? `示例資料範圍為 ${availableStart} 至 ${availableEnd}，請在範圍內選擇。`
+    : "";
+  const selectedHistory = rangeError ? [] : orderedHistory.filter(record =>
+    record.date >= startDate.slice(0, 7) && record.date <= endDate.slice(0, 7)
+  );
+  const canExport = !rangeError && selectedHistory.length > 0;
+  const firstRecord = selectedHistory[0];
+  const lastRecord = selectedHistory[selectedHistory.length - 1];
+  const mean = (key: keyof ObservationRecord, precision: number) => selectedHistory.length
+    ? Number((selectedHistory.reduce((total, record) => total + Number(record[key]), 0) / selectedHistory.length).toFixed(precision))
+    : 0;
+  const change = (key: keyof ObservationRecord, precision: number) => {
+    const value = firstRecord && lastRecord ? Number(lastRecord[key]) - Number(firstRecord[key]) : 0;
+    return `${value > 0 ? "+" : ""}${value.toFixed(precision)}`;
   };
-
-  const metrics = getReportMetrics();
-
-  // Mock abnormal records list
-  const abnormalLogs = [
-    { date: "2026-06-22", time: "16:45", severity: "中度拖行", duration: "12秒" },
-    { date: "2026-06-12", time: "19:15", severity: "輕度晃動", duration: "25秒" },
-    { date: "2026-06-05", time: "08:20", severity: "中度拖行", duration: "15秒" },
-  ].slice(0, reportRange === "30D" ? 4 : reportRange === "3M" ? 6 : 8);
+  const scoreChange = firstRecord && lastRecord ? lastRecord.gaitScore - firstRecord.gaitScore : 0;
+  const metrics = {
+    avgGaitScore: mean("gaitScore", 1),
+    trend: selectedHistory.length < 2 ? "單月示例" : scoreChange > 0 ? "分數上升" : scoreChange < 0 ? "分數下降" : "分數持平",
+    trendColor: scoreChange < 0 ? "text-[#D97706]" : "text-[#2A8B80]",
+    abnormalCount: selectedHistory.length,
+    walkingSpeedAvg: mean("walkingSpeed", 2),
+    strideVariabilityAvg: mean("strideVariability", 1),
+    doubleSupportAvg: mean("doubleSupportTime", 1),
+    symmetryIndexAvg: mean("symmetryIndex", 1),
+    walkingSpeedChange: change("walkingSpeed", 2),
+    strideVariabilityChange: change("strideVariability", 1),
+    doubleSupportChange: change("doubleSupportTime", 1),
+    symmetryIndexChange: change("symmetryIndex", 1)
+  };
+  const abnormalLogs = selectedHistory.map(record => ({ date: record.date, severity: record.notes }));
 
   const handleExport = () => {
+    if (!canExport) return;
+    const csvCell = (value: string | number) => {
+      let text = String(value);
+      if (typeof value === "string" && /^[\s]*[=+@-]/.test(text)) text = "'" + text;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const header = ["sample_month", "simulated_gait_score_0_100", "walking_speed_m_s", "stride_variability_pct", "double_support_time_pct", "symmetry_index_pct", "sample_observation", "fictional_caregiver_note"];
+    const rows = selectedHistory.map(record => [record.date, record.gaitScore, record.walkingSpeed, record.strideVariability, record.doubleSupportTime, record.symmetryIndex, record.notes, familyNote]);
+    const csv = "\ufeff" + [header, ...rows].map(row => row.map(csvCell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `WalkWithU_sample_monthly_${startDate}_${endDate}.csv`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     setShowExportSuccess(true);
-    setTimeout(() => {
-      setShowExportSuccess(false);
-    }, 4000);
+    setTimeout(() => setShowExportSuccess(false), 4000);
   };
-  
+
   const renderStaticStageBarChart = () => {
     // Render static 7-stage timeline of the selected period (Stage 1 to 7)
-    const clampedStage = currentStage > 5 ? 5 : currentStage;
+    const clampedStage = Math.max(1, Math.min(7, currentStage));
 
       return (
         <div className="space-y-3" id="static-stage-line-timeline">
           <div className="flex justify-between text-[10px] text-stone-400 font-sans font-bold">
-            <span>無偏離 (階段1)</span>
-            <span className="text-[#2A8B80]">目前階段 ({currentStage})</span>
-            <span>嚴重偏離 (階段5)</span>
+            <span>示例情境 1</span>
+            <span className="text-[#2A8B80]">目前情境 ({currentStage})</span>
+            <span>示例情境 7</span>
           </div>
           <div className="relative bg-stone-50 rounded-xl px-3 py-4 border border-stone-100">
             <div className="absolute inset-x-4 top-1/2 h-px bg-stone-200" />
-            <div className="relative grid grid-cols-5 gap-0">
-              {[1, 2, 3, 4, 5].map((stageNum) => {
+            <div className="relative grid grid-cols-7 gap-0">
+              {[1, 2, 3, 4, 5, 6, 7].map((stageNum) => {
                 const isCurrent = stageNum === clampedStage;
                 return (
                   <div key={stageNum} className="flex flex-col items-center">
                     <div
-                      className={`relative z-10 flex h-8 w-8 items-center justify-center rounded-full border transition-all ${
+                      className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full border transition-all ${
                         isCurrent ? "border-[#2A8B80] bg-[#2A8B80]" : "border-stone-300 bg-white"
                       }`}
                     >
@@ -176,17 +174,9 @@ export function TabReports({
     const chartH = 90;
     const padX = 15;
     const padY = 10;
-    const pts = [
-      { score: 62, normL: 65, normH: 78, label: "01月" },
-      { score: 68, normL: 64, normH: 77, label: "02月" },
-      { score: 63, normL: 62, normH: 75, label: "03月" },
-      { score: 61, normL: 62, normH: 75, label: "04月" },
-      { score: 65, normL: 61, normH: 74, label: "05月" },
-      { score: metrics.avgGaitScore, normL: 50, normH: 60, label: "06月" }
-    ];
-
-    const xVal = (index: number) => padX + (index / (pts.length - 1)) * (chartW - padX * 2);
-    const yVal = (val: number) => chartH - padY - ((val - 50) / 45) * (chartH - padY * 2);
+    const pts = selectedHistory.map(record => ({ score: record.gaitScore, normL: record.normalRangeLow, normH: record.normalRangeHigh, label: record.date }));
+    const xVal = (index: number) => pts.length === 1 ? chartW / 2 : padX + (index / (pts.length - 1)) * (chartW - padX * 2);
+    const yVal = (val: number) => chartH - padY - (Math.max(0, Math.min(100, val)) / 100) * (chartH - padY * 2);
 
     let areaPath = "";
     pts.forEach((pt, i) => {
@@ -211,8 +201,8 @@ export function TabReports({
     return (
       <div className="bg-stone-50 p-3 rounded-xl border border-stone-100 space-y-1">
         <div className="flex justify-between items-center text-[9px] text-stone-400">
-          <span>歷史趨勢 (對比同齡區間陰影)</span>
-          <span className="font-bold text-[#2A8B80]">目前：{metrics.avgGaitScore}分</span>
+          <span>所選月份趨勢（陰影為示例範圍）</span>
+          <span className="font-bold text-[#2A8B80]">平均：{metrics.avgGaitScore}分</span>
         </div>
         <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full h-[90px]">
           {/* Normal range path */}
@@ -268,6 +258,9 @@ export function TabReports({
               <label className="text-[10px] text-stone-400 block font-bold mb-0.5">開始日期</label>
               <input
                 type="date"
+                aria-label="開始日期"
+                min={availableStart}
+                max={availableEnd}
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
                 className="w-full text-xs border border-stone-200 p-2 rounded-xl focus:outline-none focus:border-[#2A8B80] font-mono font-bold"
@@ -277,6 +270,9 @@ export function TabReports({
               <label className="text-[10px] text-stone-400 block font-bold mb-0.5">結束日期</label>
               <input
                 type="date"
+                aria-label="結束日期"
+                min={availableStart}
+                max={availableEnd}
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
                 className="w-full text-xs border border-stone-200 p-2 rounded-xl focus:outline-none focus:border-[#2A8B80] font-mono font-bold"
@@ -286,6 +282,11 @@ export function TabReports({
         )}
       </div>
 
+      <p className="text-xs text-stone-500 leading-relaxed" id="report-sample-scope">
+        模擬資料｜報告與 CSV 使用所選日期重疊月份的完整月度示例（{selectedHistory.length} 筆），並非逐日原始量測；參考範圍僅作介面示範。
+      </p>
+      {(rangeError || !selectedHistory.length) && <p role="alert" className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">{rangeError || "所選範圍沒有示例資料。"}</p>}
+      {canExport && <>
       {/* 2. REPORT PREVIEW SHEET (SCROLLABLE, NO AI OPINION) */}
       <div className="bg-white rounded-2xl border border-stone-100 shadow-sm p-5 space-y-4" id="live-compiled-preview">
         <div className="flex items-center justify-between border-b border-stone-100 pb-2">
@@ -304,7 +305,7 @@ export function TabReports({
 
           {/* Section A: Patient Info */}
           <div className="space-y-1.5" id="rep-sec-patient">
-            <span className="text-[10px] text-stone-400 block font-bold font-sans uppercase tracking-wider">一、 患者基本資料</span>
+            <span className="text-[10px] text-stone-400 block font-bold font-sans uppercase tracking-wider">一、 示例人物資料</span>
             <div className="grid grid-cols-2 gap-2 text-xs text-stone-700 font-sans" id="patient-mini-profile">
               <div>
                 <span className="text-stone-400 font-bold">姓名：</span>
@@ -319,7 +320,7 @@ export function TabReports({
 
           {/* Section B: Gait Summary */}
           <div className="border-t border-stone-100 pt-3.5 space-y-1.5" id="rep-sec-summary">
-            <span className="text-[10px] text-stone-400 block font-bold font-sans uppercase tracking-wider">二、 步態健康摘要</span>
+            <span className="text-[10px] text-stone-400 block font-bold font-sans uppercase tracking-wider">二、 月度示例摘要</span>
             <div className="grid grid-cols-3 gap-2 text-center" id="gait-brief-summary">
               <div className="bg-stone-50 p-2.5 rounded-xl border border-stone-100">
                 <span className="text-[9px] text-stone-400 block font-sans font-bold">平均分數</span>
@@ -330,8 +331,8 @@ export function TabReports({
                 <span className={`text-[10px] font-extrabold ${metrics.trendColor}`}>{metrics.trend}</span>
               </div>
               <div className="bg-stone-50 p-2.5 rounded-xl border border-stone-100">
-                <span className="text-[9px] text-stone-400 block font-sans font-bold">異常次數</span>
-                <span className="text-lg font-black font-mono text-[#D97706]">{metrics.abnormalCount}次</span>
+                <span className="text-[9px] text-stone-400 block font-sans font-bold">月度紀錄</span>
+                <span className="text-lg font-black font-mono text-[#D97706]">{metrics.abnormalCount}筆</span>
               </div>
             </div>
           </div>
@@ -345,8 +346,8 @@ export function TabReports({
                   <tr className="border-b border-stone-200 text-stone-400 font-bold font-sans">
                     <th className="py-1">指標</th>
                     <th className="py-1 text-right">區間平均</th>
-                    <th className="py-1 text-right">前期變化</th>
-                    <th className="py-1 text-right">同齡常模</th>
+                    <th className="py-1 text-right">首末月差</th>
+                    <th className="py-1 text-right">示例參考</th>
                   </tr>
                 </thead>
                 <tbody className="text-stone-700 font-bold">
@@ -359,19 +360,19 @@ export function TabReports({
                   <tr className="border-b border-stone-100">
                     <td className="py-1.5">步幅變異</td>
                     <td className="py-1.5 text-right font-mono">{metrics.strideVariabilityAvg}%</td>
-                    <td className="py-1.5 text-right font-mono text-red-500">+{metrics.strideVariabilityChange}</td>
+                    <td className="py-1.5 text-right font-mono text-red-500">{metrics.strideVariabilityChange}</td>
                     <td className="py-1.5 text-right font-mono text-stone-400">&lt;3.5</td>
                   </tr>
                   <tr className="border-b border-stone-100">
                     <td className="py-1.5">雙支撐時間</td>
                     <td className="py-1.5 text-right font-mono">{metrics.doubleSupportAvg}%</td>
-                    <td className="py-1.5 text-right font-mono text-red-500">+{metrics.doubleSupportChange}</td>
+                    <td className="py-1.5 text-right font-mono text-red-500">{metrics.doubleSupportChange}</td>
                     <td className="py-1.5 text-right font-mono text-stone-400">20-30</td>
                   </tr>
                   <tr className="border-b border-stone-100">
                     <td className="py-1.5">不對稱指數</td>
                     <td className="py-1.5 text-right font-mono">{metrics.symmetryIndexAvg}%</td>
-                    <td className="py-1.5 text-right font-mono text-red-500">+{metrics.symmetryIndexChange}</td>
+                    <td className="py-1.5 text-right font-mono text-red-500">{metrics.symmetryIndexChange}</td>
                     <td className="py-1.5 text-right font-mono text-stone-400">&lt;5.0</td>
                   </tr>
                 </tbody>
@@ -381,13 +382,13 @@ export function TabReports({
 
           {/* Section D: Abnormal Records */}
           <div className="border-t border-stone-100 pt-3.5 space-y-1.5" id="rep-sec-logs">
-            <span className="text-[10px] text-stone-400 block font-bold font-sans uppercase tracking-wider">四、 異常步態記錄</span>
+            <span className="text-[10px] text-stone-400 block font-bold font-sans uppercase tracking-wider">四、 月度示例觀察</span>
             <div className="space-y-1.5 text-[10px] font-sans" id="logs-mini-list">
               {abnormalLogs.map((log, idx) => (
-                <div key={idx} className="flex justify-between items-center bg-stone-50 p-1.5 rounded border border-stone-100 text-stone-600 font-bold">
-                  <span>{log.date} {log.time}</span>
+                <div key={idx} className="flex flex-col items-start gap-1 bg-stone-50 p-1.5 rounded border border-stone-100 text-stone-600 font-bold">
+                  <span>{log.date}</span>
                   <span className="text-amber-600 font-extrabold">{log.severity}</span>
-                  <span className="text-stone-400">持續{log.duration}</span>
+
                 </div>
               ))}
             </div>
@@ -396,7 +397,7 @@ export function TabReports({
           {/* Section E: Degradation Stage (Static 5-stage bar chart) */}
           <div className="border-t border-stone-100 pt-3.5 space-y-1.5" id="rep-sec-stages">
             <span className="text-[10px] text-stone-400 block font-bold font-sans uppercase tracking-wider">
-              五、 當前步態偏離階段
+              五、 目前示例情境（共 7 級）
             </span>
             {renderStaticStageBarChart()}
           </div>
@@ -412,13 +413,14 @@ export function TabReports({
         {/* Add Family Note form */}
         <div className="flex flex-col gap-1" id="form-note-input">
           <label className="text-xs font-bold text-stone-600 font-sans flex justify-between items-center">
-            <span>新增家屬備註</span>
+            <span>新增家屬備註（請使用虛構資料）</span>
           </label>
           <textarea
-            placeholder="請輸入您最近觀察到長輩的異常狀況（例如：最近常頭暈），這能幫助醫生看診時對照參考..."
+            placeholder="請只輸入虛構的照護觀察，示範如何將家屬備註加入報告。"
             value={familyNote}
             onChange={(e) => setFamilyNote(e.target.value)}
-            rows={2.5}
+            rows={3}
+            maxLength={1000}
             className="w-full border border-stone-200 rounded-xl p-2.5 text-xs placeholder:text-stone-400 font-sans focus:outline-none focus:border-[#2A8B80] bg-white font-bold"
             id="textarea-family-note"
           />
@@ -428,10 +430,11 @@ export function TabReports({
         <div className="grid grid-cols-2 gap-3" id="report-action-buttons">
           <button
             onClick={() => {
-              setShowPdfModal(true);
+              if (canExport) setShowPdfModal(true);
             }}
             className="bg-[#EAF4F3] hover:bg-[#2A8B80] hover:text-white text-[#2A8B80] text-xs font-bold py-3 px-4 rounded-xl flex items-center justify-center space-x-1 transition-all shadow-3xs cursor-pointer"
             id="btn-preview-pdf"
+            disabled={!canExport}
           >
             <Eye size={15} />
             <span>預覽 PDF 報告</span>
@@ -440,10 +443,11 @@ export function TabReports({
           <button
             onClick={handleExport}
             className="bg-[#2A8B80] hover:bg-[#1E6B65] text-white text-xs font-bold py-3 px-4 rounded-xl flex items-center justify-center space-x-1 transition-all shadow-3xs cursor-pointer"
-            id="btn-export-pdf"
+            id="btn-export-csv"
+            disabled={!canExport}
           >
             <Download size={15} className="text-white" />
-            <span>匯出 PDF 報告</span>
+            <span>下載示例 CSV</span>
           </button>
         </div>
 
@@ -451,19 +455,20 @@ export function TabReports({
           <div className="bg-emerald-50 border border-emerald-150 rounded-xl p-3.5 text-emerald-800 flex items-center space-x-2 animate-fade-in" id="export-success-toast">
             <CheckCircle size={16} className="text-emerald-500 shrink-0" />
             <div className="text-xs font-bold text-emerald-950 font-sans flex-1">
-              🎉 報告已成功匯出至手機！您可直接將 PDF 分享至家屬群組，或看診時出示給主治醫師。
+              已下載所選月份的模擬資料 CSV。PDF 可於預覽視窗使用列印／儲存功能。
             </div>
           </div>
         )}
       </div>
 
+      </>}
       {/* PDF HIGH FIDELITY MOCK PREVIEW MODAL */}
-      {showPdfModal && (
+      {showPdfModal && canExport && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto animate-fade-in" id="pdf-preview-modal">
           <div className="bg-white w-full max-w-lg rounded-2xl shadow-xl flex flex-col max-h-[90vh] overflow-hidden border border-stone-200 animate-scale-up" id="pdf-content-panel">
             {/* Header */}
             <div className="bg-[#2A8B80] p-3.5 flex items-center justify-between text-white shrink-0">
-              <span className="text-xs font-bold font-sans tracking-wide">穩步 · 長輩專用步態與平衡篩檢數據表 (PDF預覽)</span>
+              <span className="text-xs font-bold font-sans tracking-wide">WalkWithU · 示例照護報告（PDF 預覽）</span>
               <button 
                 onClick={() => setShowPdfModal(false)}
                 className="text-white/80 hover:text-white p-1 rounded focus:outline-none cursor-pointer"
@@ -481,16 +486,16 @@ export function TabReports({
                 <div className="border-b-2 border-[#2A8B80] pb-2">
                   <div className="flex justify-between items-start">
                     <div>
-                      <h2 className="text-sm font-black text-stone-800 tracking-tight">WALKWELL CLINICAL REPORT</h2>
-                      <h1 className="text-base font-black text-stone-900 mt-0.5">穩步長輩步態與足底平衡篩檢數據對照表</h1>
+                      <h2 className="text-sm font-black text-stone-800 tracking-tight">WalkWithU SAMPLE CARE REPORT</h2>
+                      <h1 className="text-base font-black text-stone-900 mt-0.5">WalkWithU 步態與平衡示例報告</h1>
                     </div>
                     <span className="text-[9px] bg-stone-100 text-stone-500 border border-stone-250 font-bold px-1 rounded">
-                      臨床看診參考用
+                      模擬資料・非醫療評估
                     </span>
                   </div>
                   <div className="flex justify-between text-[9px] text-stone-400 mt-1.5 font-mono">
                     <span>時間區間: {startDate} 至 {endDate}</span>
-                    <span>報告生成: 2026-06-25</span>
+                    <span>示例資料截至: 2026-06</span>
                   </div>
                 </div>
 
@@ -506,7 +511,7 @@ export function TabReports({
                 {/* Score Section */}
                 <div className="my-2 space-y-1">
                   <h3 className="text-[11px] font-bold text-[#1E6B65] border-l-2 border-[#2A8B80] pl-1.5">
-                    一、 步態平均得分與失衡累計
+                    一、 月度示例平均與紀錄數
                   </h3>
                   <div className="grid grid-cols-3 gap-2" id="pdf-gauges-row">
                     <div className="bg-stone-50 p-2 rounded text-center border border-stone-150">
@@ -514,12 +519,12 @@ export function TabReports({
                       <span className="text-base font-extrabold text-[#2A8B80] block mt-0.5">{metrics.avgGaitScore} 分</span>
                     </div>
                     <div className="bg-stone-50 p-2 rounded text-center border border-stone-150">
-                      <span className="text-[8px] text-stone-400 block font-bold">步態異常波動</span>
-                      <span className="text-base font-extrabold text-[#D97706] block mt-0.5">{metrics.abnormalCount} 次</span>
+                      <span className="text-[8px] text-stone-400 block font-bold">月度紀錄</span>
+                      <span className="text-base font-extrabold text-[#D97706] block mt-0.5">{metrics.abnormalCount} 筆</span>
                     </div>
                     <div className="bg-stone-50 p-2 rounded text-center border border-stone-150">
-                      <span className="text-[8px] text-stone-400 block font-bold">大腦病程階段</span>
-                      <span className="text-xs font-extrabold text-stone-800 block mt-1">階段 {currentStage} ({stageSpeed})</span>
+                      <span className="text-[8px] text-stone-400 block font-bold">目前示例情境</span>
+                      <span className="text-xs font-extrabold text-stone-800 block mt-1">情境 {currentStage} / 7</span>
                     </div>
                   </div>
                 </div>
@@ -534,8 +539,8 @@ export function TabReports({
                       <tr className="bg-stone-50 border-b border-stone-200 text-stone-500">
                         <th className="p-1">測試指標</th>
                         <th className="p-1 text-right">期平均值</th>
-                        <th className="p-1 text-right">同齡正常範圍</th>
-                        <th className="p-1 text-right">健康狀態</th>
+                        <th className="p-1 text-right">示例參考範圍</th>
+                        <th className="p-1 text-right">資料類型</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -543,25 +548,25 @@ export function TabReports({
                         <td className="p-1">行走速度</td>
                         <td className="p-1 text-right font-mono">{metrics.walkingSpeedAvg} m/s</td>
                         <td className="p-1 text-right font-mono text-stone-400">&ge; 0.90 m/s</td>
-                        <td className="p-1 text-right">{metrics.walkingSpeedAvg < 0.9 ? "偏慢" : "正常"}</td>
+                        <td className="p-1 text-right">模擬值</td>
                       </tr>
                       <tr className="border-b border-stone-100 text-stone-700">
                         <td className="p-1">步幅變異性 (CV)</td>
                         <td className="p-1 text-right font-mono">{metrics.strideVariabilityAvg}%</td>
                         <td className="p-1 text-right font-mono text-stone-400">&lt; 3.5%</td>
-                        <td className="p-1 text-right">{metrics.strideVariabilityAvg > 3.5 ? "偏高" : "正常"}</td>
+                        <td className="p-1 text-right">模擬值</td>
                       </tr>
                       <tr className="border-b border-stone-100 text-stone-700">
                         <td className="p-1">雙支撐時間佔比</td>
                         <td className="p-1 text-right font-mono">{metrics.doubleSupportAvg}%</td>
                         <td className="p-1 text-right font-mono text-stone-400">20 - 30%</td>
-                        <td className="p-1 text-right">{metrics.doubleSupportAvg > 30 ? "拖曳" : "正常"}</td>
+                        <td className="p-1 text-right">模擬值</td>
                       </tr>
                       <tr className="border-b border-stone-100 text-stone-700">
                         <td className="p-1">雙腳不對稱指數</td>
                         <td className="p-1 text-right font-mono">{metrics.symmetryIndexAvg}%</td>
                         <td className="p-1 text-right font-mono text-stone-400">&lt; 5.0%</td>
-                        <td className="p-1 text-right">{metrics.symmetryIndexAvg > 5 ? "失衡" : "正常"}</td>
+                        <td className="p-1 text-right">模擬值</td>
                       </tr>
                     </tbody>
                   </table>
@@ -581,12 +586,11 @@ export function TabReports({
                 <div className="mt-3 pt-2 border-t border-dashed border-stone-250 text-center space-y-0.5">
                   <div className="flex items-center justify-center space-x-1 text-[9px] text-stone-500 font-bold">
                     <AlertCircle size={10} className="text-stone-400 shrink-0" />
-                    <span>【免責聲明：純數據申報 · 無AI臨床診斷】</span>
+                    <span>【互動原型 · 所有數據均為模擬資料】</span>
                   </div>
                   <p className="text-[8px] text-stone-400 leading-normal max-w-sm mx-auto font-medium">
-                    本數據由智慧鞋墊自動演算，
-                    <span className="underline font-bold text-stone-500">不含有任何人工智慧 (AI) 臨床診斷或診斷處方</span>。
-                    所有生物學指標僅供看診看主治醫師、物理治療師輔助對照分析，不作正式處方依據。
+                    本報告使用虛構人物與月度合成示例資料，並未連接實體鞋墊。區間統計包括與所選日期重疊的月份（{selectedHistory.length} 筆）；並非逐日原始量測。
+                    示範數字及參考範圍未經臨床驗證，不可作診斷、治療或照護決策依據。
                   </p>
                 </div>
 

@@ -47,36 +47,38 @@ export function TabCondition({
     const stageNames: Record<number, string> = {
       1: "無偏離",
       2: "輕微偏離",
-      3: "中度偏離",
+      3: "可見偏離",
       4: "中度偏離",
-      5: "嚴重偏離"
+      5: "明顯偏離",
+      6: "較大偏離",
+      7: "高度偏離"
     };
 
-    const currentStageName = stageNames[currentStage] || `第 ${currentStage} 階段`;
+    const currentStageName = stageNames[currentStage] || `示例 ${currentStage}`;
 
-    if (currentStage <= 2) {
+    if (lastScore >= 80) {
       return {
-        title: "AI 趨勢分析：健康平穩，穩定追蹤",
+        title: "趨勢摘要示例：平穩追蹤",
         colorClass: "text-[#2A8B80]",
         bgClass: "bg-[#EAF4F3]/40 border-[#2A8B80]/20",
         iconColor: "#2A8B80",
-        content: `最新數據顯示，${patientName} 處於「${currentStageName}」狀態，目前步態安全分數為 ${lastScore} 分，近期走勢${trendDirection}。長輩的雙腳重心協調度良好，跌倒風險低。請繼續維持每日溫和散步，並定期回診。`
+        content: `在這組模擬資料中，${patientName} 對應「${currentStageName}」情境，最新示例分數為 ${lastScore} 分，最近三筆月度紀錄${trendDirection}。此摘要展示趨勢呈現方式，並非真人的健康評估。`
       };
-    } else if (currentStage <= 4) {
+    } else if (lastScore >= 60) {
       return {
-        title: "AI 趨勢分析：波動預警，建議攙扶",
+        title: "趨勢摘要示例：留意變化",
         colorClass: "text-[#D97706]",
         bgClass: "bg-amber-50/50 border-amber-500/15",
         iconColor: "#D97706",
-        content: `監測警示：${patientName} 正處於「${currentStageName}」階段，最新步態安全分數為 ${lastScore} 分，近期走勢${trendDirection}。步伐控制力與雙腳對稱性有所減弱。建議長輩起立行走時，照護者需給予適度引導，防範突發晃動。`
+        content: `這組模擬讀數呈現「${currentStageName}」情境。${patientName} 的最新示例分數為 ${lastScore} 分，最近三筆月度紀錄${trendDirection}。照護者可以在報告加入觀察，將變化連同背景一起整理。`
       };
     } else {
       return {
-        title: "AI 趨勢分析：高危預警，需防摔保護",
+        title: "趨勢摘要示例：明顯變化提醒",
         colorClass: "text-red-600",
         bgClass: "bg-red-50/50 border-red-500/15",
         iconColor: "#DC2626",
-        content: `極高危警告：${patientName} 正處於「${currentStageName}」嚴重偏離期，最新步態安全分數降至 ${lastScore} 分，近期走勢${trendDirection}。對動作平衡的自主調整力已高度受限，拖行與身體擺晃顯著。建議實施 24 小時貼身看護，並在起居通道增設防滑條與防護手把。`
+        content: `提醒樣式示例：${patientName} 對應「${currentStageName}」情境，最新模擬分數為 ${lastScore} 分，最近三筆月度紀錄${trendDirection}。此畫面用來展示較大變化的提醒，不代表實際跌倒機率或疾病階段。`
       };
     }
   };
@@ -102,22 +104,22 @@ export function TabCondition({
     }
 
     // Generate advice based on stage and trend
-    if (currentStage <= 2) {
+    if (lastScore >= 80) {
       advice.push({
-        title: "步態穩定，正常活動",
-        description: "今日步態穩定度正常，長者可以進行日常正常活動。繼續維持現有習慣與規律散步。",
+        title: "示例：持續觀察",
+        description: "示範在較平穩的模式下，查看不同月份的讀數並記錄日常觀察。",
         icon: "✅"
       });
-    } else if (currentStage <= 4) {
+    } else if (lastScore >= 60) {
       advice.push({
-        title: "中度偏離，使用輔具",
-        description: "長者步態控制力下降，建議在室內外活動時使用拐杖或助行器，降低跌倒風險。",
+        title: "示例：補充變化背景",
+        description: "在家屬備註記錄觀察到的情境，讓報告呈現讀數以外的背景資料。",
         icon: "⚠️ "
       });
     } else {
       advice.push({
-        title: "嚴重偏離，貼身看護",
-        description: "步態已進入嚴重偏離階段，必須實施 24 小時貼身看護。室內應增設防滑條與防護手把。",
+        title: "示例：整理資料供討論",
+        description: "將所選時間範圍的示例讀數與觀察整理成報告，展示照護者與專業人員溝通的流程。",
         icon: "🚨"
       });
     }
@@ -126,15 +128,15 @@ export function TabCondition({
     if (historyData.length >= 3) {
       if (trendScore < -5) {
         advice.push({
-          title: "加速下滑，預約複查",
-          description: "過去三天步態分數呈加速下滑趨勢，建議盡快預約門診複查，與主治醫師討論治療調整。",
+          title: "示例：查看月度變化",
+          description: "最近三筆月度示例分數下降。可比較所選區間，並在報告中補充觀察。",
           icon: "🏥"
         });
       } else // if (trendScore < -2) 
       {
         advice.push({
-          title: "輕微下降，適度提醒",
-          description: "過去三天步態分數輕微下降，建議每日早晨與長者進行10分鐘坐姿腿部訓練，維持肌肉力量。",
+          title: "示例：保留觀察紀錄",
+          description: "這些資料以月份為單位。備註可用來補充不同月份的情境，避免將月度示例當作每日量度。",
           icon: "🔔"
         });
       } 
@@ -181,7 +183,7 @@ export function TabCondition({
       {/* Care Suggestion Cards */}
       {careAdvice.length > 0 && (
         <div className="space-y-2.5" id="care-advice-section">
-          <h4 className="text-xs font-bold text-stone-400 uppercase tracking-wider px-1">照護建議卡片</h4>
+          <h4 className="text-xs font-bold text-stone-400 uppercase tracking-wider px-1">照護流程卡片（示例）</h4>
           <div className="space-y-2">
             {careAdvice.map((advice, idx) => (
               <div 

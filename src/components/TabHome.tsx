@@ -70,11 +70,11 @@ export function TabHome({
   // AI colloquial trend explanations (1 or 2 warm sentences)
   const getAiTrendMessage = (score: number, stage: number) => {
     if (score >= 80) {
-      return `「${patientInfo.name}爺爺」今天步伐流暢、左右腳踩踏對稱。與多數第 ${stage} 階段長輩相比，他的行走表現極為平穩，您可以很安心。`;
+      return `在這組模擬情境中，「${patientInfo.name}」的步態示例分數為 ${score} 分，畫面呈現較平穩的行走模式。你可以到「病情」查看示例趨勢，或在報告加入家屬觀察。`;
     } else if (score >= 60) {
-      return `「${patientInfo.name}爺爺」最近起步稍微有些遲緩，兩側步伐不夠對稱。起立或轉彎時，請在一旁給予適度扶助，避免意外。`;
+      return `這組模擬讀數呈現步態變化：「${patientInfo.name}」的示例分數為 ${score} 分。畫面示範照護者如何留意變化、補充觀察，並整理資料供討論。`;
     } else {
-      return `⚠️ 特別注意！「${patientInfo.name}爺爺」今日走路雙腳拖地行進明顯，雙腳踩踏很不一致。此時極易被起伏處絆倒，請家屬即刻隨行攙扶。`;
+      return `⚠️ 異常提醒示例：「${patientInfo.name}」的模擬分數為 ${score} 分。這張卡片展示出現較大變化時的提醒樣式；讀數並非來自真人或鞋墊。`;
     }
   };
 
@@ -103,58 +103,60 @@ export function TabHome({
                 className="stroke-stone-100 fill-none"
                 strokeWidth="10"
               />
-              {/* Active progress arc representing stage (out of 5) */}
+              {/* Seven demonstration scenarios, consistent with the controls and report. */}
               <circle
                 cx="88"
                 cy="88"
                 r="68"
                 className="fill-none transition-all duration-550 ease-out"
                 stroke={
-                  currentStage <= 2 
+                  gaitScore >= 80
                     ? "#2A8B80" // Warm Teal
-                    : currentStage <= 4 
+                    : gaitScore >= 60
                     ? "#D97706" // Warning Amber
                     : "#DC2626" // Severe Red
                 }
                 strokeWidth="10"
                 strokeDasharray={2 * Math.PI * 68}
-                strokeDashoffset={2 * Math.PI * 68 * (1 - currentStage / 5)}
+                strokeDashoffset={2 * Math.PI * 68 * (1 - Math.max(1, Math.min(7, currentStage)) / 7)}
                 strokeLinecap="round"
               />
             </svg>
 
             {/* Content centered in the ring */}
             <div className="absolute inset-0 flex flex-col items-center justify-center" id="gauge-inner-content">
-              <span className="text-[11px] font-bold text-stone-400 font-sans tracking-widest">STAGE</span>
+              <span className="text-[11px] font-bold text-stone-400 font-sans tracking-widest">DEMO</span>
               <span className={`text-6xl font-black font-mono tracking-tighter leading-none my-0.5 transition-colors duration-500 ${
-                currentStage <= 2 
+                gaitScore >= 80
                   ? "text-[#2A8B80]" 
-                  : currentStage <= 4 
+                  : gaitScore >= 60
                   ? "text-[#D97706]" 
                   : "text-[#DC2626]"
               }`}>
                 {currentStage}
               </span>
               <span className="text-[10px] font-bold text-stone-500 font-sans bg-stone-100 px-2 py-0.5 rounded-full">
-                共 5 階段
+                共 7 個示例
               </span>
             </div>
           </div>
 
           {/* Current Stage description pill */}
           <span className="mt-4 text-sm text-stone-600 font-extrabold bg-stone-50 border border-stone-150 px-4 py-1.5 rounded-2xl shadow-3xs">
-            第 {currentStage} 階段：{
+            示例 {currentStage}：{
               currentStage === 1 ? "無偏離" :
               currentStage === 2 ? "輕微偏離" :
-              currentStage === 3 ? "中度偏離" :
-              currentStage === 4 ? "中度偏離" : "嚴重偏離"
+              currentStage === 3 ? "可見偏離" :
+              currentStage === 4 ? "中度偏離" :
+              currentStage === 5 ? "明顯偏離" :
+              currentStage === 6 ? "較大偏離" : "高度偏離"
             }
           </span>
         </div>
 
         {/* Dynamic Warning Indicator (no small badge, pure text high contrast) */}
         <div className="text-base font-bold text-stone-400 font-sans mt-2" id="stage-risk-label">
-          跌倒風險：
+          示例提醒程度：
           <span className={`font-black text-base underline ${stageColorClass}`}>
             {getStageStatusText(gaitScore)}
           </span>
@@ -166,7 +168,7 @@ export function TabHome({
       <div className="bg-[#EAF4F3] border border-[#2A8B80]/15 rounded-2xl p-5" id="ai-trend-analysis-card">
         <h4 className="text-sm font-bold text-[#1E6B65] flex items-center mb-2">
           <Sparkles size={14} className="text-[#2A8B80] mr-1" />
-          <span>最新步態 AI 趨勢分析</span>
+          <span>最新步態趨勢摘要（示例）</span>
         </h4>
         <p className="text-sm font-bold text-stone-800 leading-relaxed font-sans">
           {aiTrendMessage}

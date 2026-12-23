@@ -4,7 +4,7 @@ import {
   mockObservationHistory, 
   defaultSavedReports 
 } from "./mockData";
-import { PatientInfo, DailySummary, SavedReport } from "./types";
+import { PatientInfo, DailySummary, SavedReport, ObservationRecord } from "./types";
 import { TabHome } from "./components/TabHome";
 import { TabCondition } from "./components/TabCondition";
 import { TabReports } from "./components/TabReports";
@@ -26,6 +26,18 @@ import {
   Edit2
 } from "lucide-react";
 
+// Hand-authored fictional fixtures keep every view on the same scenario.
+// These numbers are presentation examples, not a medical model or prediction.
+const scenarioReadings: Pick<ObservationRecord, "gaitScore" | "walkingSpeed" | "strideVariability" | "doubleSupportTime" | "symmetryIndex" | "degradationIndex">[] = [
+  { gaitScore: 92, walkingSpeed: 1.12, strideVariability: 2.4, doubleSupportTime: 22, symmetryIndex: 2.5, degradationIndex: 8 },
+  { gaitScore: 86, walkingSpeed: 1.04, strideVariability: 3.0, doubleSupportTime: 24, symmetryIndex: 3.2, degradationIndex: 15 },
+  { gaitScore: 78, walkingSpeed: 0.92, strideVariability: 3.8, doubleSupportTime: 27, symmetryIndex: 4.6, degradationIndex: 30 },
+  { gaitScore: 58, walkingSpeed: 0.68, strideVariability: 6.2, doubleSupportTime: 35.5, symmetryIndex: 7.6, degradationIndex: 68 },
+  { gaitScore: 46, walkingSpeed: 0.60, strideVariability: 7.0, doubleSupportTime: 38, symmetryIndex: 9.0, degradationIndex: 78 },
+  { gaitScore: 32, walkingSpeed: 0.48, strideVariability: 8.5, doubleSupportTime: 42, symmetryIndex: 11.0, degradationIndex: 88 },
+  { gaitScore: 15, walkingSpeed: 0.35, strideVariability: 10.0, doubleSupportTime: 46, symmetryIndex: 14.0, degradationIndex: 95 }
+];
+
 export default function App() {
   // Mobile app central state keepers
   const [activeTab, setActiveTab] = useState<number>(0);
@@ -37,18 +49,21 @@ export default function App() {
     abnormalCount: 3
   });
   
-  const [currentStage, setCurrentStage] = useState<number>(4); // Stage 4: 中度認知衰退
+  const [currentStage, setCurrentStage] = useState<number>(4); // Demonstration scenario, not a clinical stage
   const [stageSpeed, setStageSpeed] = useState<"穩定" | "逐漸變化" | "加速變化">("逐漸變化");
   const [showSimulatedAlert, setShowSimulatedAlert] = useState<boolean>(true);
   
   // Local persistence simulating real DB
   const [savedReports, setSavedReports] = useState<SavedReport[]>([]);
-  const [historyData, setHistoryData] = useState<any[]>(mockObservationHistory);
+  const [historyData, setHistoryData] = useState<ObservationRecord[]>(() => mockObservationHistory.map((record, index) =>
+    index === mockObservationHistory.length - 1 ? { ...record, ...scenarioReadings[3], notes: "示例情境 4：模擬讀數" } : { ...record }
+  ));
   
   // Settings profile manager state
   const [isEditingProfile, setIsEditingProfile] = useState<boolean>(false);
   const [tempProfile, setTempProfile] = useState<PatientInfo>({ ...defaultPatientInfo });
   const [isFullscreenMode, setIsFullscreenMode] = useState<boolean>(false);
+  const [mobileSettingsOpen, setMobileSettingsOpen] = useState<boolean>(false);
 
   // Load from local storage if available for instant feel, otherwise use defaults
   useEffect(() => {
@@ -64,10 +79,6 @@ export default function App() {
       localStorage.setItem("wn_saved_reports", JSON.stringify(defaultSavedReports));
     }
 
-    const loadedScore = localStorage.getItem("wn_current_score");
-    if (loadedScore) {
-      setGaitScore(Number(loadedScore));
-    }
   }, []);
 
   // Save report helper
@@ -86,21 +97,15 @@ export default function App() {
 
   // Simulates a gait shift when stage changes
   const handleUpdateStage = (stage: number, speed: "穩定" | "逐漸變化" | "加速變化") => {
+    stage = Math.max(1, Math.min(7, Math.round(stage)));
     setCurrentStage(stage);
     setStageSpeed(speed);
     
-    // Changing dementia stage dynamically alters step score risk index to keep simulation high-fidelity!
-    let targetScore = 84;
-    let steps = 4850;
-    let abnormals = 0;
-
-    if (stage === 1) { targetScore = 92; steps = 6200; abnormals = 0; }
-    else if (stage === 2) { targetScore = 56; steps = 5100; abnormals = 0; }
-    else if (stage === 3) { targetScore = 78; steps = 4600; abnormals = 1; }
-    else if (stage === 4) { targetScore = 58; steps = 3420; abnormals = 3; } // matching default
-    else if (stage === 5) { targetScore = 46; steps = 2100; abnormals = 6; }
-    else if (stage === 6) { targetScore = 32; steps = 950; abnormals = 12; }
-    else { targetScore = 15; steps = 180; abnormals = 20; }
+    // Each demonstration scenario has a consistent synthetic score and history point.
+    const readings = scenarioReadings[stage - 1];
+    const targetScore = readings.gaitScore;
+    const steps = [6200, 5100, 4600, 3420, 2100, 950, 180][stage - 1];
+    const abnormals = [0, 0, 1, 3, 6, 12, 20][stage - 1];
 
     setGaitScore(targetScore);
     setDailySummary(prev => ({
@@ -115,16 +120,27 @@ export default function App() {
       setShowSimulatedAlert(false);
     }
 
-    localStorage.setItem("wn_current_score", String(targetScore));
-
     // Append / adjust last history item for charts to reflect current state
-    const updatedHistory = [...historyData];
-    const lastItem = { ...updatedHistory[updatedHistory.length - 1] };
-    lastItem.gaitScore = targetScore;
-    lastItem.notes = `切換為臨床阿茲海默症第 ${stage} 階段觀察紀錄`;
-    updatedHistory[updatedHistory.length - 1] = lastItem;
-    setHistoryData(updatedHistory);
+    setHistoryData(previous => previous.map((record, index) =>
+      index === previous.length - 1
+        ? { ...record, ...readings, notes: `示例情境 ${stage}：模擬讀數` }
+        : record
+    ));
   };
+
+  useEffect(() => {
+    document.getElementById("tab-scroller")?.scrollTo({ top: 0 });
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (!mobileSettingsOpen) return;
+    document.querySelector<HTMLButtonElement>(".mobile-settings-close")?.focus();
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileSettingsOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [mobileSettingsOpen]);
 
   // Profile saver helper
   const handleSaveProfile = () => {
@@ -132,16 +148,11 @@ export default function App() {
     setIsEditingProfile(false);
   };
 
-  // Function to simulate random gait alerts
+  // The alert shortcut uses the same scenario update as the level controls.
   const handleSimulateAlert = () => {
-    setGaitScore(48);
-    setDailySummary(prev => ({
-      ...prev,
-      abnormalCount: prev.abnormalCount + 1
-    }));
-    setShowSimulatedAlert(true);
-    setActiveTab(0); // Switch to Home
-    localStorage.setItem("wn_current_score", "48");
+    handleUpdateStage(5, "加速變化");
+    setActiveTab(0);
+    setMobileSettingsOpen(false);
   };
 
   const handleDismissAlert = () => {
@@ -152,7 +163,8 @@ export default function App() {
     <div className="min-h-screen bg-[#1F1E1C] text-stone-100 font-sans flex flex-col md:flex-row" id="applet-viewport">
       
       {/* LEFT STATIC DYNAMIC SIDEBAR CONTROL CENTER - Premium professional environment mockup */}
-      <aside className="w-full md:w-85 border-b md:border-b-0 md:border-r border-stone-800 p-5 shrink-0 flex flex-col justify-between bg-[#1A1917]" id="control-sidebar">
+      <aside className={`w-full md:w-85 border-b md:border-b-0 md:border-r border-stone-800 p-5 shrink-0 flex flex-col justify-between bg-[#1A1917] ${mobileSettingsOpen ? "mobile-settings-open" : ""}`} id="control-sidebar" aria-label="示範設定">
+        <button type="button" className="mobile-settings-close" onClick={() => setMobileSettingsOpen(false)}>返回應用程式 ×</button>
         <div className="space-y-6">
           {/* App Branding block wrapper */}
           <div className="flex items-center space-x-3" id="brand-logo">
@@ -161,17 +173,17 @@ export default function App() {
             </div>
             <div>
               <div className="flex items-center space-x-1">
-                <h1 className="text-lg font-black tracking-wider text-white">穩步</h1>
+                <h1 className="text-lg font-black tracking-wider text-white">WalkWithU 穩步</h1>
                 <span className="text-[10px] bg-[#2A8B80] text-white font-bold px-1.5 py-0.5 rounded uppercase">PROTOTYPE</span>
               </div>
-              <p className="text-[11px] text-stone-400 font-sans">阿茲海默症長者臨床步態與認知監測</p>
+              <p className="text-[11px] text-stone-400 font-sans">長者步態照護介面 · 模擬資料示範</p>
             </div>
           </div>
 
           {/* Quick patient info dashboard widgets */}
           <div className="bg-stone-900/50 rounded-2xl p-4 border border-stone-800" id="sidebar-patient-status">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-bold text-[#2A8B80] tracking-wider">被觀測長輩資訊</span>
+              <span className="text-[10px] font-bold text-[#2A8B80] tracking-wider">示例長者資訊</span>
               <button 
                 onClick={() => {
                   setTempProfile({ ...patientInfo });
@@ -233,6 +245,7 @@ export default function App() {
               </div>
             ) : (
               <div className="space-y-1.5 text-xs text-stone-300 font-sans" id="profile-details-display">
+                <p className="text-[11px] text-stone-400 mb-3">以下為虛構示例，請勿輸入真實個人資料。</p>
                 <div className="flex justify-between">
                   <span className="text-stone-500 font-bold">長輩名：</span>
                   <span className="font-extrabold text-white">{patientInfo.name}</span>
@@ -259,27 +272,27 @@ export default function App() {
 
           {/* Quick simulation alerts section */}
           <div className="bg-stone-900/50 rounded-2xl p-4 border border-stone-800 space-y-2.5" id="simulation-tools-panel">
-            <span className="text-[10px] font-bold text-[#2A8B80] tracking-wider block">診斷演示調整鍵</span>
+            <span className="text-[10px] font-bold text-[#2A8B80] tracking-wider block">示例情境設定</span>
             <div className="grid grid-cols-2 gap-2" id="sim-trigger-buttons">
               <button 
                 onClick={handleSimulateAlert}
                 className="bg-red-950 hover:bg-red-900 border border-red-900 text-red-200 text-[10px] font-bold py-2 px-2 rounded-xl text-center transition cursor-pointer"
                 id="sidebar-btn-alert"
               >
-                🚨 爆發異常警訊
+                🚨 模擬異常警訊
               </button>
               <button 
                 onClick={() => handleUpdateStage(1, "穩定")}
                 className="bg-stone-800 hover:bg-stone-700 text-stone-200 text-[10px] font-bold py-2 px-2 rounded-xl text-center transition cursor-pointer border border-stone-700"
                 id="sidebar-btn-stage1"
               >
-                🟢 回復健康狀態
+                🟢 回復穩定示例
               </button>
             </div>
             
             {/* Quick selector for stages */}
             <div className="space-y-1 pt-1 border-t border-stone-800/80">
-              <label className="text-[9px] text-stone-500 block font-bold">快速切換阿茲海默症階段 (1~7)：</label>
+              <label className="text-[9px] text-stone-500 block font-bold">快速切換示例情境 (1–7)：</label>
               <div className="grid grid-cols-7 gap-1">
                 {[1, 2, 3, 4, 5, 6, 7].map((num) => (
                   <button
@@ -298,7 +311,7 @@ export default function App() {
             </div>
 
             <div className="text-[10px] text-stone-500 leading-normal" id="sim-explanatory-text">
-              本控制板能讓照護者隨時在不同大腦退化階段間做模擬演示，系統數據與跌倒風險分數將會聯動更新。
+              切換七種虛構情境，查看畫面、分數與歷史圖表如何聯動。情境編號不代表疾病階段，所有讀數均為模擬資料。
             </div>
           </div>
         </div>
@@ -307,13 +320,13 @@ export default function App() {
         <div className="space-y-3 pt-5 border-t border-stone-800 text-xs text-stone-500" id="copyright-block">
           <div className="flex items-center space-x-1.5" id="aesthetic-description">
             <Award size={14} className="text-stone-400" />
-            <span className="font-sans font-bold">醫療級親善配色：暖心溫潤米灰</span>
+            <span className="font-sans font-bold">照護者介面示範 · 非醫療評估</span>
           </div>
           <p className="leading-relaxed font-sans font-medium text-stone-500">
             本應用遵循純淨、極簡與高對比的人文親善設計。米白底色配合柔和藍綠色為主色，配合大字體與大按鈕，專注為有照護重擔的失智症家庭提供溫柔可靠的支持。
           </p>
           <div className="flex justify-between mt-2 pt-2 border-t border-stone-800/60" id="version-strip">
-            <span>WalkWithU v1.5</span>
+            <span>WalkWithU · 互動原型</span>
             <button
               onClick={() => setIsFullscreenMode(!isFullscreenMode)}
               className="text-[11px] text-[#2A8B80] hover:text-[#1E6B65] font-bold underline cursor-pointer"
@@ -358,7 +371,10 @@ export default function App() {
                 <div className="w-1.5 h-1.5 bg-[#2A8B80] rounded-full animate-pulse" />
               </div>
             </div>
-            
+            <div className="app-header-actions">
+              <span className="prototype-label">互動原型｜模擬資料</span>
+              <button type="button" className="mobile-settings-toggle" onClick={() => setMobileSettingsOpen(true)} aria-expanded={mobileSettingsOpen} aria-controls="control-sidebar">示範設定</button>
+            </div>
           </header>
 
           {/* ACTIVE TAB CONTAINER PANEL PANEL */}

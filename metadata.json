@@ -1,6 +1,6 @@
 {
-  "name": "穩步",
-  "description": "為阿茲海默症長者家屬設計的步態與認知健康管理工具，提供步態安全監測、病情階段追蹤、分區報告管理與溫馨照護指引。",
+  "name": "WalkWithU 穩步",
+  "description": "為長者照護者設計的步態資訊、趨勢與報告介面原型。所有人物及讀數均為模擬示例，並非醫療評估。",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

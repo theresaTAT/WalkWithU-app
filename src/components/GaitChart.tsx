@@ -16,7 +16,7 @@ export function GaitChart({ historyData }: GaitChartProps) {
   const getFilteredData = (): ObservationRecord[] => {
     switch (timeRange) {
       case "1M":
-        return historyData.slice(-2); // Mock 1 month
+        return historyData.slice(-1); // One monthly sample
       case "3M":
         return historyData.slice(-3);
       case "6M":
@@ -143,11 +143,11 @@ export function GaitChart({ historyData }: GaitChartProps) {
           <div className="flex space-x-2 text-[10px] text-stone-400 font-sans">
             <span className="flex items-center">
               <span className="w-2.5 h-2.5 bg-emerald-50 border border-emerald-100 rounded-sm mr-1"></span>
-              正常範圍
+              示例參考帶
             </span>
             <span className="flex items-center">
               <span className="w-3 h-0.5 bg-[#2A8B80] inline-block mr-1"></span>
-              長輩分數
+              示例分數
             </span>
           </div>
         </div>
@@ -273,7 +273,7 @@ export function GaitChart({ historyData }: GaitChartProps) {
 
       {/* CHART 2: Degradation Trend Bar Chart */}
       <div className="bg-white rounded-2xl p-4 border border-stone-100 shadow-3xs" id="chart-panel-degradation">
-        <h4 className="text-xs font-bold text-[#1E6B65] mb-2">大腦認知退化趨勢</h4>
+        <h4 className="text-xs font-bold text-[#1E6B65] mb-2">認知趨勢介面（示例）</h4>
 
         <div className="relative overflow-visible" id="degradation-bar-wrapper">
           <svg
@@ -334,7 +334,7 @@ export function GaitChart({ historyData }: GaitChartProps) {
           </svg>
         </div>
         <div className="text-[10px] text-stone-400 text-right font-sans font-medium mt-1">
-          * 長條越高代表認知退化程度越深
+          * 合成月度資料，僅展示趨勢介面，不代表疾病評估
         </div>
       </div>
 

@@ -62,7 +62,7 @@ export function TabProfile({ patientInfo, onUpdatePatientInfo }: TabProfileProps
             </div>
             <div>
               <h3 className="text-base font-bold text-stone-800">長輩基本資料</h3>
-              <p className="text-xs text-[#2A8B80] font-sans">隨時可修改，以便生成看診報告</p>
+              <p className="text-xs text-[#2A8B80] font-sans">虛構人物資料，用於示例報告</p>
             </div>
           </div>
           {!isEditing && (
@@ -335,7 +335,7 @@ export function TabProfile({ patientInfo, onUpdatePatientInfo }: TabProfileProps
       <div className="p-4 rounded-2xl bg-[#EAF4F3]/30 border border-[#2A8B80]/10 text-center space-y-1" id="support-care-seal">
         <p className="text-xs font-bold text-[#1E6B65]">❤️ 辛苦了，親愛的家屬</p>
         <p className="text-[11px] text-stone-500 leading-relaxed max-w-xs mx-auto">
-          照顧阿茲海默長輩是一段漫長且不易的旅程。WalkWithYou不只是一個工具，更是與您分擔重擔的夥伴。
+          照顧阿茲海默長輩是一段漫長且不易的旅程。WalkWithU 希望讓照護者更容易整理資訊與觀察。本原型使用模擬資料展示這個構想。
         </p>
       </div>
 
