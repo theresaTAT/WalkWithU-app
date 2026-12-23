@@ -41,7 +41,7 @@ export function GaitChart({ historyData }: GaitChartProps) {
   const yRange = yMax - yMin;
 
   // Chart Dimensions
-  const paddingX = 40;
+  const paddingX = 55;
   const paddingY = 25;
   const chartWidth = 500;
   const chartHeight = 200;
@@ -251,7 +251,7 @@ export function GaitChart({ historyData }: GaitChartProps) {
 
             {/* X-axis date labels */}
             {filteredData.map((d, index) => {
-              if (dataCount > 6 && index % 2 !== 0 && index !== dataCount - 1) return null;
+              if (dataCount > 6 && index % 3 !== 0 && index !== dataCount - 1) return null;
               const x = getX(index);
               const parts = d.date.split("-");
               const label = `${parts[1]}月`;
